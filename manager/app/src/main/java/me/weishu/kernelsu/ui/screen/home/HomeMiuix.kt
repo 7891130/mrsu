@@ -254,8 +254,8 @@ private fun TopBar(
     }
 }
 
-// 首页状态卡背景图原图尺寸 1080x1394，宽度铺满，高度按图片比例
-private const val HomeStatusCardAspect = 1080f / 1394f
+// 首页状态卡背景图原图尺寸（res/drawable-nodpi/home_status_bg.jpg）：宽度铺满，高度按图片比例
+private const val HomeStatusCardAspect = 1080f / 621f
 
 @Composable
 private fun StatusCard(
