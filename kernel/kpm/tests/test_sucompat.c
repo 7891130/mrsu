@@ -82,8 +82,7 @@ static long sucompat_execve(const char **filename_user, const char *const *argv_
     char path[sizeof(SU_PATH) + 1];
     long ret, orig_regs[5];
     unsigned long addr;
-    int su_fd = -1;
-    int tmp_fd;
+    int tmp_fd = 3;
 
     if (execveat && ((int)REG_PARM1(*regs) != AT_FDCWD || (int)REG_PARM5(*regs) != 0))
         goto do_orig_execve;
@@ -101,7 +100,6 @@ static long sucompat_execve(const char **filename_user, const char *const *argv_
     if (memcmp(path, SU_PATH, sizeof(SU_PATH)))
         goto do_orig_execve;
 
-    tmp_fd = 3;
     opened_ksud++;
     if (!use_ksu_cred) {
         /* the credential switch is the part this harness cannot reproduce */
