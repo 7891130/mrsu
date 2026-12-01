@@ -252,7 +252,8 @@ private fun TopBar(
     }
 }
 
-// 状态卡顶部那条背景图的高度。图片只在标题带里，不再铺满整张卡。
+// 状态卡顶部那条背景图的显示高度。资源是 1080x2526 的竖图（res/drawable-nodpi/home_status_bg.jpg），
+// 这里只显示顶部一条并裁剪，换图时按同一比例（宽度 ÷ 2.33）取值即可。
 private val StatusArtHeight = 96.dp
 
 @Composable
