@@ -54,12 +54,6 @@ static const struct ksu_feature_handler su_compat_handler = {
     .set_handler = su_compat_feature_set,
 };
 
-static char __user *ksud_user_path(void)
-{
-    static const char ksud_path[] = KSUD_PATH;
-
-    return userspace_stack_buffer(ksud_path, sizeof(ksud_path));
-}
 
 static char __user *empty_user_path(void)
 {
@@ -79,73 +73,33 @@ static bool is_ksud_exists()
     return true;
 }
 
+/*
+ * Why stat/faccessat trys are not translated into ksud calls any more.
+ *
+ * Historically these two hooks answered stat/faccessat on /system/bin/su by
+ * re-running the syscall with the path swapped for ksud, under ksu_cred. What
+ * that produced was a result that depended on the caller:
+ *
+ *   - an allowed uid saw a file that is not on disk (ksud, root-owned)
+ *   - any other uid saw ENOENT
+ *
+ * Both halves are evidence. The first breaks the kernel's own sucompat promise
+ * that nothing is there to find; the second is a uid-dependent answer for one
+ * fixed path, which a detector can compare against a stock device. Neither is
+ * needed for root, which reaches ksud through its own entry points.
+ *
+ * So both handlers now hand the original syscall table the untouched request,
+ * exactly as an unmodified kernel would. They stay exported because the hook
+ * registration and the syscall bridge reference them; only the stat translation
+ * is gone. execve sucompat ("su" as a command) is unchanged.
+ */
 long ksu_handle_faccessat_sucompat(int orig_nr, struct pt_regs *regs)
 {
-    const char __user **filename_user, *orig_filename;
-    long ret;
-    const struct cred *old_cred;
-
-    if (!ksu_is_allow_uid_for_current(current_uid().val)) {
-        goto do_orig_facessat;
-    }
-
-    filename_user = (const char __user **)&PT_REGS_PARM2(regs);
-
-    char path[sizeof(su_path) + 1];
-    memset(path, 0, sizeof(path));
-    strncpy_from_user_nofault(path, *filename_user, sizeof(path));
-
-    if (unlikely(!memcmp(path, su_path, sizeof(su_path)))) {
-        old_cred = override_creds(ksu_cred);
-        if (is_ksud_exists()) {
-            pr_info("faccessat su->ksud!\n");
-            orig_filename = *filename_user;
-            *filename_user = ksud_user_path();
-            ret = ksu_syscall_table[orig_nr](regs);
-            revert_creds(old_cred);
-            *filename_user = orig_filename;
-            return ret;
-        } else {
-            revert_creds(old_cred);
-        }
-    }
-
-do_orig_facessat:
     return ksu_syscall_table[orig_nr](regs);
 }
 
 long ksu_handle_stat_sucompat(int orig_nr, struct pt_regs *regs)
 {
-    const char __user **filename_user, *orig_filename;
-    long ret;
-    const struct cred *old_cred;
-
-    if (!ksu_is_allow_uid_for_current(current_uid().val)) {
-        goto do_orig_stat;
-    }
-
-    filename_user = (const char __user **)&PT_REGS_PARM2(regs);
-
-    char path[sizeof(su_path) + 1];
-    memset(path, 0, sizeof(path));
-    strncpy_from_user_nofault(path, *filename_user, sizeof(path));
-
-    if (unlikely(!memcmp(path, su_path, sizeof(su_path)))) {
-        old_cred = override_creds(ksu_cred);
-        if (is_ksud_exists()) {
-            pr_info("newfstatat su->ksud!\n");
-            orig_filename = *filename_user;
-            *filename_user = ksud_user_path();
-            ret = ksu_syscall_table[orig_nr](regs);
-            revert_creds(old_cred);
-            *filename_user = orig_filename;
-            return ret;
-        } else {
-            revert_creds(old_cred);
-        }
-    }
-
-do_orig_stat:
     return ksu_syscall_table[orig_nr](regs);
 }
 

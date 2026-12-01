@@ -23,7 +23,7 @@ out="${HOSTTEST_OUT:-$here/build}"
 
 mkdir -p "$out" || exit 1
 
-common=(-std=gnu11 -Wall -I "$stub" -I "$kdir" -I "$repo" -D__aarch64__ -DKSU_NEW_DCACHE_FLUSH=1)
+common=(-std=gnu11 -Wall -I "$stub" -I "$kdir" -I "$kdir/include" -I "$repo" -D__aarch64__ -DKSU_NEW_DCACHE_FLUSH=1 -include arch.h)
 
 failed=0
 
@@ -45,20 +45,20 @@ suite() {
     fi
 }
 
-suite '[1/10] relocation'             test_reloc.c       "$kdir/kpm/kpm_reloc.c"
-suite '[2/10] elf loader'             test_elf.c         "$kdir/kpm/kpm_elf.c" "$kdir/kpm/kpm_reloc.c"
-suite '[3/10] instructions'           test_insn.c        "$kdir/kpm/kpm_insn.c"
-suite '[4/10] hook planner'           test_hook.c        "$kdir/kpm/kpm_hook.c" "$kdir/kpm/kpm_insn.c"
-suite '[5/10] hook registry'          test_hook_table.c  "$kdir/kpm/kpm_hook_table.c"
-suite '[6/10] hook frames'            test_hook_fargs.c  "$kdir/kpm/kpm_hook_chain.c"
-suite '[7/10] module table + owner routing' test_core.c  "$here/host_fs.c" "$kdir/kpm/kpm_core.c" "$kdir/kpm/kpm_table.c"
-suite '[8/10] kfunc layer'            test_kfunc.c       "$kdir/kpm/kpm_kfunc.c"
-suite '[9/10] standalone runtime'    test_standalone.c  "$here/host_fs.c" "$kdir/kpm/kpm_standalone.c" "$kdir/kpm/kpm_core.c" "$kdir/kpm/kpm_table.c"
+suite '[1/11] relocation'             test_reloc.c       "$kdir/kpm/kpm_reloc.c"
+suite '[2/11] elf loader'             test_elf.c         "$kdir/kpm/kpm_elf.c" "$kdir/kpm/kpm_reloc.c"
+suite '[3/11] instructions'           test_insn.c        "$kdir/kpm/kpm_insn.c"
+suite '[4/11] hook planner'           test_hook.c        "$kdir/kpm/kpm_hook.c" "$kdir/kpm/kpm_insn.c"
+suite '[5/11] hook registry'          test_hook_table.c  "$kdir/kpm/kpm_hook_table.c"
+suite '[6/11] hook frames'            test_hook_fargs.c  "$kdir/kpm/kpm_hook_chain.c"
+suite '[7/11] module table + owner routing' test_core.c  "$here/host_fs.c" "$kdir/kpm/kpm_core.c" "$kdir/kpm/kpm_table.c"
+suite '[8/11] kfunc layer'            test_kfunc.c       "$kdir/kpm/kpm_kfunc.c"
+suite '[9/11] standalone runtime'    test_standalone.c  "$here/host_fs.c" "$kdir/kpm/kpm_standalone.c" "$kdir/kpm/kpm_core.c" "$kdir/kpm/kpm_table.c"
 # Validates the committed sample module (samples/ptest) from the loader
 # side. It cannot be *loaded* here: loading runs its AArch64 init on the host.
 # the suite covers a compiler-produced .kpm and not only hand-built images.
 echo
-echo "== [10/10] sample module"
+echo "== [10/11] sample module"
 sampleExe="$out/test_sample"
 if ! gcc "${common[@]}" -o "$sampleExe" "$here/test_sample.c"; then
     echo "compile failed: test_sample.c" >&2
@@ -69,6 +69,9 @@ else
         failed=1
     fi
 fi
+# The sucompat stat/faccessat hooks are a passthrough now; this suite is the only
+# one that compiles anything from kernel/feature/.
+suite '[11/11] sucompat passthrough' test_sucompat.c   "$kdir/feature/sucompat.c"
 echo
 if [ "$failed" -ne 0 ]; then
     echo 'SOME SUITES FAILED'

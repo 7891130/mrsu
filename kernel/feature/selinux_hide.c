@@ -254,6 +254,26 @@ static int __nocfi my_setprocattr(const char *name, void *value, size_t size)
     int error, error2;
     char *str = value;
 
+    /*
+     * Order matters here, and only here.
+     *
+     * The observation this hook has to survive is "write a label, measure how
+     * long the kernel takes to refuse it": an ordinary app is not allowed
+     * SETCURRENT, so the send path is authenticated before anything else
+     * happens. Everything above is reachable from a non-privileged process too,
+     * so the two branches have to stay as close to stock as possible:
+     *
+     *   - the first thing after the name check is the SETCURRENT decision, as
+     *     in stock, so a caller without that permission leaves with the same
+     *     error and at the same point;
+     *   - only callers that would actually be allowed to switch look up a SID,
+     *     and only those can tell a live-policy answer from a backup-policy one.
+     *
+     * The honest limitation: an ordinary app can still tell this kernel from a
+     * stock one, because stock refuses the write while this one may accept it
+     * for callers that carry the permission. Nothing in here hides that; it only
+     * keeps the refusal path at the same cost as stock's.
+     */
     error = ksu_avc_has_perm_compat(mysid, mysid, SECCLASS_PROCESS, PROCESS__SETCURRENT, NULL);
     if (error)
         return error;

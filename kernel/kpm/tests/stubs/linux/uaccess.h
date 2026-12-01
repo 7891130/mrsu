@@ -1,15 +1,23 @@
 #ifndef __HOST_STUB_LINUX_UACCESS_H
 #define __HOST_STUB_LINUX_UACCESS_H
 
-#include <linux/err.h>
+#include <asm/ptrace.h>
 #include <linux/errno.h>
+#include <linux/err.h>
 #include <linux/types.h>
-
 #include <string.h>
 
 #define __user
 #define __kernel
 #define __iomem
+
+/*
+ * PT_REGS_PARMn on arm64 read regs[n-1]. Only what the tested sources use is
+ * given here; anything else would be guessing about the kernel ABI.
+ */
+#define PT_REGS_PARM1(x) ((x)->regs[0])
+#define PT_REGS_PARM2(x) ((x)->regs[1])
+#define PT_REGS_PARM3(x) ((x)->regs[2])
 
 /* Set by the test to make the copy helpers report a fault. */
 extern int host_uaccess_fault;
