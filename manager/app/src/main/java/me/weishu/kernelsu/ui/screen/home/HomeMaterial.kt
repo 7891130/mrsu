@@ -52,7 +52,11 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -89,7 +93,9 @@ fun HomePagerMaterial(
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
 
     ExpressiveScaffold(
-        topBar = { TopBar(scrollBehavior = scrollBehavior) },
+        // 参考里标题压在一张浅色大图上。这里用同一张内置壁纸给顶栏做底，让顶栏、状态卡、
+        // 信息卡看起来属于同一套界面，而不是"两个 App 拼起来"。
+        topBar = { ImageTopBar(scrollBehavior = scrollBehavior) },
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
     ) { innerPadding ->
         Column(
@@ -215,11 +221,44 @@ private fun TopBar(
     LargeFlexibleTopAppBar(
         title = { Text(stringResource(R.string.app_name)) },
         actions = { RebootListPopup() },
-        colors = expressiveTopAppBarColors(),
+        // 标题压在图上是白字，和参考一致
+        colors = expressiveTopAppBarColors().copy(
+            titleContentColor = Color.White,
+            actionIconContentColor = Color.White,
+        ),
         windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
         scrollBehavior = scrollBehavior
     )
 }
+/*
+ * 顶栏压在一张壁纸上，和参考一致：标题是白色大字，背景是浅色图，两者之间有暗色渐变保证可读。
+ * 用内置的 default_background.jpg（本来就是这张壁纸的源图），不额外增加包体积。
+ */
+@Composable
+private fun ImageTopBar(scrollBehavior: TopAppBarScrollBehavior? = null) {
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Image(
+            painter = painterResource(R.drawable.home_status_bg),
+            contentDescription = null,
+            modifier = Modifier
+                .matchParentSize()
+                .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp)),
+            contentScale = ContentScale.Crop,
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to Color.Black.copy(alpha = 0.30f),
+                        1.0f to Color.Black.copy(alpha = 0.05f),
+                    )
+                )
+        )
+        TopBar(scrollBehavior = scrollBehavior)
+    }
+}
+
 
 // 状态卡顶部那条背景图的显示高度。资源是 1080x2526 的竖图（res/drawable-nodpi/home_status_bg.jpg），
 // 这里只显示顶部一条并裁剪，换图时按同一比例（宽度 ÷ 2.33）取值即可。
@@ -288,120 +327,172 @@ private fun StatusCard(
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = containerColor,
-            contentColor = MaterialTheme.colorScheme.onSurface,
-            shape = MaterialTheme.shapes.large,
+            // 配色取自实测：卡片 #292C34、主文字 #E3E5EF、次文字 #A8ABB5、强调 #B5C7ED
+            color = HomePalette.card,
+            contentColor = HomePalette.title,
+            shape = RoundedCornerShape(16.dp),
             // 越狱模式下也能点：HomeScreen 会先弹「已解锁 BL？」的确认，确认后才进安装页。
             onClick = { actions.onInstallClick() }
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
-                // 顶部一条背景图，和「祝你稳定」那行组成原版的标题带。
-                Box(
+                // 标题行：图标 + 「工作中」/「祝你稳定」，右侧是模式标签
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(StatusArtHeight)
-                        .padding(horizontal = 20.dp),
-                    contentAlignment = Alignment.CenterStart,
+                        .padding(start = 16.dp, end = 16.dp, top = 18.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(modifier = Modifier.fillMaxSize()) {
-                        Image(
-                            painter = painterResource(R.drawable.home_status_bg),
-                            contentDescription = null,
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Crop,
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .background(
-                                    Brush.verticalGradient(
-                                        0.0f to Color.Black.copy(alpha = 0.34f),
-                                        0.42f to Color.Black.copy(alpha = 0.12f),
-                                        1.0f to Color.Black.copy(alpha = 0.55f),
-                                    )
-                                )
+                    Icon(
+                        imageVector = statusIcon,
+                        contentDescription = statusTitle,
+                        tint = HomePalette.accent,
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Text(
+                        text = if (ksuActive) stringResource(R.string.home_working) else statusTitle,
+                        modifier = Modifier.weight(1f),
+                        color = HomePalette.title,
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    statusTrailing?.invoke()
+                }
+                Spacer(Modifier.height(10.dp))
+                // 版本行：和参考一样是"标签在左、值在右"，上下用细分隔线隔开
+                ItemDivider()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (ksuActive) stringResource(R.string.home_working_version_label) else statusSummary,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = HomePalette.title,
+                    )
+                    if (ksuActive) {
+                        Text(
+                            text = "${state.ksuVersion}-${state.kernelUAPIVersion}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HomePalette.secondary,
+                            textAlign = TextAlign.End,
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = statusIcon,
-                            contentDescription = statusTitle,
-                            tint = Color.White,
+                    if (ksuActive && state.isSafeMode) {
+                        Spacer(Modifier.width(8.dp))
+                        StatusTag(
+                            label = stringResource(id = R.string.safe_mode),
+                            contentColor = Color(0xFF3B1D1D),
+                            backgroundColor = Color(0xFFF2B8B5)
                         )
-                        Spacer(Modifier.width(12.dp))
-                        Text(
-                            text = statusTitle,
-                            color = Color.White,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.SemiBold,
+                    }
+                    if (ksuActive && state.isLateLoadMode) {
+                        Spacer(Modifier.width(8.dp))
+                        StatusTag(
+                            label = stringResource(id = R.string.jailbreak_mode),
+                            contentColor = Color(0xFF3B1D1D),
+                            backgroundColor = Color(0xFFF2B8B5)
                         )
                     }
                 }
-                ListItem(
-                    leadingContent = null,
-                    trailingContent = statusTrailing,
-                    overlineContent = null,
-                    supportingContent = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = statusSummary,
-                                modifier = Modifier.weight(1f, fill = false),
-                                style = MaterialTheme.typography.bodyMedium
-                            )
-                            if (state.showCustomLkmBadge) {
-                                Spacer(Modifier.width(8.dp))
-                                StatusTag(
-                                    label = stringResource(R.string.home_lkm_custom),
-                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                    backgroundColor = MaterialTheme.colorScheme.tertiaryContainer,
-                                )
-                            }
-                        }
-                    },
-                    verticalAlignment = Alignment.CenterVertically,
-                    colors = ListItemDefaults.colors(
-                        containerColor = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        trailingContentColor = MaterialTheme.colorScheme.primary,
-                        supportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                    ),
-                    content = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(
-                                text = if (ksuActive) {
-                                    stringResource(
-                                        R.string.home_working_version,
-                                        "${state.ksuVersion}-${state.kernelUAPIVersion}"
-                                    )
-                                } else {
-                                    statusSummary
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                            )
-                            if (ksuActive && state.isSafeMode) {
-                                Spacer(Modifier.width(8.dp))
-                                StatusTag(
-                                    label = stringResource(id = R.string.safe_mode),
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                    backgroundColor = MaterialTheme.colorScheme.errorContainer
-                                )
-                            }
-                            if (ksuActive && state.isLateLoadMode) {
-                                Spacer(Modifier.width(8.dp))
-                                StatusTag(
-                                    label = stringResource(id = R.string.jailbreak_mode),
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                    backgroundColor = MaterialTheme.colorScheme.errorContainer
-                                )
-                            }
-                        }
-                    },
-                )
+                if (state.showCustomLkmBadge) {
+                    ItemDivider()
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.home_lkm_custom),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = HomePalette.secondary,
+                        )
+                    }
+                }
             }
         }
-}
+    }
 }
 
+/*
+ * 首页两块卡片的配色，全部取自设备实测（1216x2640 的截图逐像素取样）：
+ * 页面底 #171A1F、卡片 #292C34、分隔线 #373A42、主文字 #E3E5EF、次要文字 #A8ABB5、
+ * 卡片主色 #B5C7ED；卡片左右各留 56px（14dp）边距、圆角约 64px（16dp）。
+ * 深色下这些值与参考一致；浅色主题里只作为卡片底色使用，不跟随反转。
+ */
+private object HomePalette {
+    val card = Color(0xFF292C34)
+    val divider = Color(0xFF373A42)
+    val title = Color(0xFFE3E5EF)
+    val secondary = Color(0xFFA8ABB5)
+    val accent = Color(0xFFB5C7ED)
+}
+
+/** 一组卡片：同组内用细分隔线切分，和参考里"一个方块里好几行"的样子一致。 */
+@Composable
+private fun InfoGroup(content: @Composable () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = HomePalette.card,
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
+        }
+    }
+}
+
+/** 组内分隔线，两侧留出内容边距。 */
+@Composable
+private fun ItemDivider() {
+    HorizontalDivider(
+        modifier = Modifier.padding(start = 16.dp),
+        thickness = 1.dp,
+        color = HomePalette.divider,
+    )
+}
+/** 组内一行：左边标题，右边值；标题字号与参考一致。 */
+@Composable
+private fun HomeRow(
+    icon: ImageVector,
+    label: String,
+    content: String,
+    showDivider: Boolean = true,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            modifier = Modifier.padding(end = 12.dp),
+            tint = HomePalette.secondary,
+        )
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyLarge,
+            color = HomePalette.title,
+        )
+        Text(
+            text = content,
+            modifier = Modifier.weight(1.6f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = HomePalette.secondary,
+            textAlign = TextAlign.End,
+        )
+    }
+    if (showDivider) {
+        ItemDivider()
+    }
+}
 @Composable
 private fun WarningCard(
     message: String,
@@ -437,27 +528,6 @@ private fun InfoCard(
     systemInfo: SystemInfo,
     modifier: Modifier = Modifier,
 ) {
-    @Composable
-    fun InfoCardItem(
-        icon: ImageVector,
-        label: String,
-        content: String,
-        modifier: Modifier = Modifier,
-    ) {
-        SegmentedListItem(
-            modifier = modifier,
-            headlineContent = { Text(text = label, style = MaterialTheme.typography.bodyLarge) },
-            leadingContent = { Icon(imageVector = icon, contentDescription = label) },
-            supportingContent = {
-                Text(
-                    text = content,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            },
-        )
-    }
-
     val selinuxDisplay = when (systemInfo.selinuxStatus) {
         "Enforcing" -> stringResource(R.string.selinux_status_enforcing)
         "Permissive" -> stringResource(R.string.selinux_status_permissive)
@@ -476,51 +546,41 @@ private fun InfoCard(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(13.dp),
     ) {
-        SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
-            item {
-                InfoCardItem(
-                    icon = Icons.Filled.Tag,
-                    label = stringResource(R.string.home_manager_version),
-                    content = systemInfo.managerVersion,
-                )
-            }
-            item {
-                InfoCardItem(
-                    icon = Icons.Filled.DeveloperBoard,
-                    label = stringResource(R.string.home_kernel),
-                    content = systemInfo.kernelVersion,
-                )
-            }
-            item {
-                InfoCardItem(
-                    icon = Icons.Filled.Smartphone,
-                    label = stringResource(R.string.home_device_model),
-                    content = systemInfo.deviceModel,
-                )
-            }
-            item {
-                InfoCardItem(
-                    icon = Icons.Filled.Fingerprint,
-                    label = stringResource(R.string.home_fingerprint),
-                    content = systemInfo.fingerprint,
-                )
-            }
+        InfoGroup {
+            HomeRow(
+                icon = Icons.Filled.Tag,
+                label = stringResource(R.string.home_manager_version),
+                content = systemInfo.managerVersion,
+            )
+            HomeRow(
+                icon = Icons.Filled.DeveloperBoard,
+                label = stringResource(R.string.home_kernel),
+                content = systemInfo.kernelVersion,
+            )
+            HomeRow(
+                icon = Icons.Filled.Smartphone,
+                label = stringResource(R.string.home_device_model),
+                content = systemInfo.deviceModel,
+            )
+            HomeRow(
+                icon = Icons.Filled.Fingerprint,
+                label = stringResource(R.string.home_fingerprint),
+                content = systemInfo.fingerprint,
+                showDivider = false,
+            )
         }
-        SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
-            item {
-                InfoCardItem(
-                    icon = Icons.Filled.Security,
-                    label = stringResource(R.string.home_selinux_status),
-                    content = selinuxDisplay,
-                )
-            }
-            item {
-                InfoCardItem(
-                    icon = Icons.Filled.FilterList,
-                    label = stringResource(R.string.home_seccomp_status),
-                    content = seccompDisplay,
-                )
-            }
+        InfoGroup {
+            HomeRow(
+                icon = Icons.Filled.Security,
+                label = stringResource(R.string.home_selinux_status),
+                content = selinuxDisplay,
+            )
+            HomeRow(
+                icon = Icons.Filled.FilterList,
+                label = stringResource(R.string.home_seccomp_status),
+                content = seccompDisplay,
+                showDivider = false,
+            )
         }
     }
 }
