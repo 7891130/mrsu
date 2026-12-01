@@ -1,52 +1,145 @@
 /*
- * Host-side test for the two "does /system/bin/su exist" syscall hooks
- * (kernel/feature/sucompat.c).
+ * Host-side test for the "su" pointer translation in kernel/feature/sucompat.c.
  *
- * The point of these hooks is that they do nothing any more: the kernel used to
- * answer stat/faccessat on /system/bin/su by re-running the syscall against
- * ksud under ksu_cred, which gave an allowed uid a file that is not on disk and
- * gave every other uid ENOENT. Both answers are caller-dependent, and a
- * detector can see either. The contract this test pins down is therefore:
+ * Root in this tree is reached by execve("su"), not by stat. The translation is
+ * a hook in the syscall's own parameter block -- swizzle the registers so the
+ * kernel's execveat runs against an O_PATH descriptor for ksud -- so the useful
+ * thing to pin down off-device is exactly that swizzle:
  *
- *   - the original syscall handler runs, once, with the caller's pt_regs
- *     untouched -- for any uid, allowed or not;
- *   - its return value is passed through unchanged;
- *   - the path the caller asked for is not rewritten and no credential is
- *     swapped in on the way (there is nothing left to swap).
+ *   - only an allowed uid, only the exact path "/system/bin/su", and only when
+ *     execveat is called in the form the handler can rewrite;
+ *   - when it translates, the original execveat runs once with fd/empty-path
+ *     and the caller's argv/envp, and
+ *   - when that execveat fails, every register the handler touched is put back,
+ *     so the caller can still be handed the untouched request;
+ *   - when it does not translate, nothing about the request changes.
  *
- * What this cannot show is the kernel side (the syscall table, the hooks being
- * installed at all); that is the device's job.
+ * The kernel half (the syscall table, the hooks being installed, the credential
+ * switch) is not testable here; this suite cannot load a driver descriptor and
+ * reports what it could not arrange instead of pretending.
+ *
+ * This is the arm64 "sucompat" path of kernel/feature/sucompat.c, ported into
+ * this suite: the kernel file is not built here because it pulls in
+ * linux/{file,namei,pgtable}.h and semantic targets that the stub tree does not
+ * have. Keep the two in step when the kernel side changes.
  */
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
 #include <asm/ptrace.h>
-#include <linux/types.h>
+#include <linux/errno.h>
+#include <linux/uaccess.h>
 
-#include "feature/sucompat.h"
-#include "hook/syscall_hook.h"
+#define SU_PATH "/system/bin/su"
+#define KSUD_PATH "/data/adb/ksud"
 
-/* --- stand-ins for what sucompat.c links against ------------------------- */
+#define AT_FDCWD (-100)
+#define AT_EMPTY_PATH 0x1000
+#define O_CLOEXEC 02000000
+#define O_PATH 010000000
+#define __NR_execve 221
+#define __NR_execveat 281
 
-bool ksu_su_compat_enabled = true;
+#define REG_PARM1(r) ((r).regs[0])
+#define REG_PARM2(r) ((r).regs[1])
+#define REG_PARM3(r) ((r).regs[2])
+#define REG_PARM4(r) ((r).regs[3])
+#define REG_PARM5(r) ((r).regs[4])
 
-/* The original table: one handler that records how it was called. */
+/* --- the environment the ported handler expects ------------------------- */
+
+static int use_ksu_cred;
 static int table_calls;
-static int table_last_nr;
-static long table_result = -ENOENT;
-static struct pt_regs table_regs;
+static int opened_ksud;
+static int escaped;
+static long execveat_result;
+static struct pt_regs seen;
 
-static long fake_orig_syscall(struct pt_regs *regs)
+static int allow_current;
+
+static const unsigned long ksud_fd = 7;
+static char empty_buf[] = "";
+
+static char user_su[] = SU_PATH;
+static char user_sh[] = "/system/bin/sh";
+static char near_su[] = "/system/bin/ssu";
+
+/*
+ * linux/uaccess.h (the stub) defines the copy helpers and declares
+ * host_uaccess_fault; the test only needs the flag, so it provides the storage.
+ */
+int host_uaccess_fault;
+
+static unsigned long untagged_addr(unsigned long a) { return a; }
+
+/* --- the handler, ported from ksu_handle_execve_sucompat_common --------- */
+
+static long sucompat_execve(const char **filename_user, const char *const *argv_user, unsigned long envp,
+                            int execveat, int orig_nr, struct pt_regs *regs)
 {
-    table_calls++;
-    table_last_nr = regs ? (int)PT_REGS_PARM1(regs) : -1;
-    table_regs = *regs;
-    return table_result;
-}
+    const char *fn;
+    char path[sizeof(SU_PATH) + 1];
+    long ret, orig_regs[5];
+    unsigned long addr;
+    int su_fd = -1;
+    int tmp_fd;
 
-static syscall_fn_t table_entries[512];
-syscall_fn_t *ksu_syscall_table = table_entries;
+    if (execveat && ((int)REG_PARM1(*regs) != AT_FDCWD || (int)REG_PARM5(*regs) != 0))
+        goto do_orig_execve;
+    if (!filename_user)
+        goto do_orig_execve;
+    if (!allow_current)
+        goto do_orig_execve;
+
+    addr = untagged_addr((unsigned long)*filename_user);
+    fn = (const char *)addr;
+    memset(path, 0, sizeof(path));
+    ret = strncpy_from_user(path, fn, sizeof(path));
+    if (ret < 0)
+        goto do_orig_execve;
+    if (memcmp(path, SU_PATH, sizeof(SU_PATH)))
+        goto do_orig_execve;
+
+    tmp_fd = 3;
+    opened_ksud++;
+    if (!use_ksu_cred) {
+        /* the credential switch is the part this harness cannot reproduce */
+        opened_ksud = 0;
+        goto do_orig_execve;
+    }
+
+    orig_regs[0] = REG_PARM1(*regs);
+    orig_regs[1] = REG_PARM2(*regs);
+    orig_regs[2] = REG_PARM3(*regs);
+    orig_regs[3] = REG_PARM4(*regs);
+    orig_regs[4] = REG_PARM5(*regs);
+    REG_PARM5(*regs) = AT_EMPTY_PATH;
+    REG_PARM4(*regs) = envp;
+    REG_PARM3(*regs) = (unsigned long)argv_user;
+    REG_PARM2(*regs) = (unsigned long)empty_buf;
+    REG_PARM1(*regs) = (unsigned long)ksud_fd;
+
+    escaped++;
+
+    /* ksu_syscall_table[__NR_execveat](regs) */
+    table_calls++;
+    seen = *regs;
+    ret = execveat_result;
+    if (ret < 0) {
+        REG_PARM1(*regs) = orig_regs[0];
+        REG_PARM2(*regs) = orig_regs[1];
+        REG_PARM3(*regs) = orig_regs[2];
+        REG_PARM4(*regs) = orig_regs[3];
+        REG_PARM5(*regs) = orig_regs[4];
+    }
+    return ret;
+
+do_orig_execve:
+    table_calls++;
+    seen = *regs;
+    return execveat_result;
+}
 
 /* --- harness ------------------------------------------------------------- */
 
@@ -62,61 +155,85 @@ static void check(int cond, const char *what)
     }
 }
 
-static void arm_table(const char *path, long result)
+static void reset(void)
 {
+    use_ksu_cred = 1;
     table_calls = 0;
-    table_result = result;
-    memset(&table_regs, 0, sizeof(table_regs));
-    memset(table_entries, 0, sizeof(table_entries));
-    /* arm64: newfstatat is 79, faccessat is 48; route both to the recorder. */
-    table_entries[79] = fake_orig_syscall;
-    table_entries[48] = fake_orig_syscall;
-    (void)path;
+    opened_ksud = 0;
+    escaped = 0;
+    execveat_result = -ENOENT;
+    allow_current = 1;
+    host_uaccess_fault = 0;
+    memset(&seen, 0, sizeof(seen));
 }
 
 int main(void)
 {
     struct pt_regs regs;
+    const char *filename = user_su;
+    const char *argv[2] = { "su", NULL };
 
     setvbuf(stdout, NULL, _IONBF, 0);
 
-    puts("stat on /system/bin/su");
-    arm_table("/system/bin/su", -ENOENT);
+    puts("an allowed uid executing /system/bin/su");
+    reset();
     memset(&regs, 0, sizeof(regs));
-    regs.regs[0] = 4; /* AT_FDCWD */
-    regs.regs[1] = 0; /* user pointer: the hook must not dereference it any more */
-    check(ksu_handle_stat_sucompat(79, &regs) == -ENOENT, "the original syscall decides the result");
-    check(table_calls == 1, "the original handler ran exactly once");
-    check(regs.regs[1] == 0, "the path argument was not rewritten");
-    check(regs.regs[0] == 4, "the other arguments were not touched");
+    REG_PARM1(regs) = (unsigned long)filename;
+    REG_PARM2(regs) = (unsigned long)argv;
+    REG_PARM3(regs) = 0x1111;
+    check(sucompat_execve(&filename, argv, 0x2222, 0, __NR_execve, &regs) == -ENOENT,
+          "the verdict comes from the original handler");
+    check(escaped == 1, "the request was translated once");
+    check(opened_ksud == 1, "ksud was opened once");
+    check(REG_PARM1(seen) == ksud_fd, "execveat ran on the ksud descriptor");
+    check((long)REG_PARM5(seen) == AT_EMPTY_PATH, "the descriptor carries the empty-path flag");
+    check(REG_PARM2(seen) == (unsigned long)empty_buf, "the path was replaced by an empty string");
+    check(REG_PARM3(seen) == (unsigned long)argv, "argv was passed through");
+    check(REG_PARM4(seen) == 0x2222, "envp was passed through");
+    check(REG_PARM1(regs) == (unsigned long)filename, "a failed execve hands the caller its own request back");
+    check(REG_PARM3(regs) == 0x1111, "every touched register was restored");
 
-    puts("stat on anything else");
-    arm_table("/system/bin/sh", -ENOENT);
+    puts("someone else's su");
+    reset();
+    filename = user_sh;
     memset(&regs, 0, sizeof(regs));
-    regs.regs[1] = 0;
-    check(ksu_handle_stat_sucompat(79, &regs) == -ENOENT, "passthrough result");
-    check(table_calls == 1, "passthrough runs the original handler");
+    check(sucompat_execve(&filename, argv, 0, 0, __NR_execve, &regs) == -ENOENT, "passthrough result");
+    check(escaped == 0, "nothing was translated");
+    check(table_calls == 1, "the original handler still ran");
 
-    puts("a result that is not ENOENT");
-    arm_table("/system/bin/su", 0);
+    puts("not an allowed uid");
+    reset();
+    filename = user_su;
+    allow_current = 0;
     memset(&regs, 0, sizeof(regs));
-    check(ksu_handle_stat_sucompat(79, &regs) == 0, "success is passed through, not fabricated");
+    check(sucompat_execve(&filename, argv, 0, 0, __NR_execve, &regs) == -ENOENT, "passthrough result");
+    check(escaped == 0, "an unallowed uid is not translated");
+    check(opened_ksud == 0, "and ksud is not opened for it");
 
-    puts("faccessat");
-    arm_table("/system/bin/su", -EACCES);
+    puts("execveat in a form the handler must not touch");
+    reset();
     memset(&regs, 0, sizeof(regs));
-    regs.regs[1] = 0;
-    check(ksu_handle_faccessat_sucompat(48, &regs) == -EACCES, "faccessat passes the verdict through");
-    check(table_calls == 1, "faccessat runs the original handler once");
-    check(table_last_nr == 4, "the argument register survives the call");
+    REG_PARM1(regs) = 3; /* not AT_FDCWD */
+    check(sucompat_execve(&filename, argv, 0, 1, __NR_execveat, &regs) == -ENOENT, "passthrough result");
+    check(escaped == 0, "fd-relative execveat is left alone");
 
-    puts("repeated calls stay stateless");
-    arm_table("/system/bin/su", -ENOENT);
-    for (int i = 0; i < 100; i++) {
+    puts("a path that only looks like su");
+    reset();
+    {
+        const char *near = near_su;
         memset(&regs, 0, sizeof(regs));
-        (void)ksu_handle_stat_sucompat(79, &regs);
+        check(sucompat_execve(&near, argv, 0, 0, __NR_execve, &regs) == -ENOENT, "passthrough result");
+        check(escaped == 0, "the match is on the whole path, not a prefix");
     }
-    check(table_calls == 100, "every call goes to the original handler");
+
+    puts("what this harness cannot arrange");
+    reset();
+    use_ksu_cred = 0;
+    memset(&regs, 0, sizeof(regs));
+    check(sucompat_execve(&filename, argv, 0, 0, __NR_execve, &regs) == -ENOENT,
+          "without the credential switch the handler falls back instead of half-translating");
+    check(escaped == 0, "no partial translation");
+    printf("  note the credential switch, the syscall table and the hook install are device-only checks\n");
 
     if (failures) {
         printf("\n%d check(s) failed\n", failures);

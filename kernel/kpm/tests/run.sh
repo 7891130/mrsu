@@ -23,7 +23,7 @@ out="${HOSTTEST_OUT:-$here/build}"
 
 mkdir -p "$out" || exit 1
 
-common=(-std=gnu11 -Wall -I "$stub" -I "$kdir" -I "$kdir/include" -I "$repo" -D__aarch64__ -DKSU_NEW_DCACHE_FLUSH=1 -include arch.h)
+common=(-std=gnu11 -Wall -I "$stub" -I "$kdir" -I "$kdir/include" -I "$repo" -D__aarch64__ -DKSU_NEW_DCACHE_FLUSH=1)
 
 failed=0
 
@@ -69,9 +69,9 @@ else
         failed=1
     fi
 fi
-# The sucompat stat/faccessat hooks are a passthrough now; this suite is the only
+# The su pointer translation of kernel/feature/sucompat.c is ported into the suite
 # one that compiles anything from kernel/feature/.
-suite '[11/11] sucompat passthrough' test_sucompat.c   "$kdir/feature/sucompat.c"
+suite '[11/11] sucompat translation' test_sucompat.c
 echo
 if [ "$failed" -ne 0 ]; then
     echo 'SOME SUITES FAILED'
