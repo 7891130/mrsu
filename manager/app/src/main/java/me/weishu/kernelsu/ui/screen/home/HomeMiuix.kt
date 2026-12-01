@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -24,7 +23,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -254,8 +252,8 @@ private fun TopBar(
     }
 }
 
-// 首页状态卡背景图原图尺寸（res/drawable-nodpi/home_status_bg.jpg）：宽度铺满，高度按图片比例
-private const val HomeStatusCardAspect = 1080f / 621f
+// 状态卡顶部那条背景图的高度。图片只在标题带里，不再铺满整张卡。
+private val StatusArtHeight = 96.dp
 
 @Composable
 private fun StatusCard(
@@ -280,21 +278,18 @@ private fun StatusCard(
                 }
                 val workingText = "${stringResource(id = R.string.home_working)}$workingState"
 
-                Row(
+                Card(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    onClick = actions.onInstallClick,
+                    pressFeedbackType = PressFeedbackType.Tilt
                 ) {
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(HomeStatusCardAspect),
-                        colors = CardDefaults.defaultColors(
-                            color = Color.Transparent
-                        ),
-                        onClick = actions.onInstallClick,
-                        pressFeedbackType = PressFeedbackType.Tilt
-                    ) {
-                        Box {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // 顶部一条背景图：和「祝你稳定」一起组成原版的标题带。
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(StatusArtHeight),
+                        ) {
                             Image(
                                 painter = painterResource(R.drawable.home_status_bg),
                                 contentDescription = null,
@@ -315,67 +310,41 @@ private fun StatusCard(
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .offset(27.dp, 31.dp),
-                                contentAlignment = Alignment.BottomEnd
+                                    .padding(16.dp, 12.dp),
+                                contentAlignment = Alignment.CenterStart,
                             ) {
-                                Icon(
-                                    modifier = Modifier.size(110.dp),
-                                    imageVector = Icons.Rounded.CheckCircleOutline,
-                                    tint = Color.White.copy(alpha = 0.85f),
-                                    contentDescription = null
-                                )
-                            }
-                            if (workingMode != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(16.dp, 10.dp),
-                                    contentAlignment = Alignment.BottomStart,
-                                ) {
-                                    Text(
-                                        text = workingMode,
-                                        color = Color.White,
-                                        fontSize = 16.sp,
-                                        fontWeight = FontWeight.Medium,
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        modifier = Modifier.size(26.dp),
+                                        imageVector = Icons.Rounded.CheckCircleOutline,
+                                        tint = Color.White,
+                                        contentDescription = null
                                     )
-                                }
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(16.dp, 14.dp),
-                                contentAlignment = Alignment.TopStart,
-                            ) {
-                                Column {
+                                    Spacer(Modifier.width(10.dp))
                                     Text(
                                         text = workingText,
                                         color = Color.White,
                                         fontSize = 22.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )
-                                    Spacer(Modifier.height(1.dp))
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = stringResource(
-                                                R.string.home_working_version,
-                                                "${state.ksuVersion}-${state.kernelUAPIVersion}"
-                                            ),
-                                            modifier = Modifier.weight(1f, fill = false),
-                                            color = Color.White.copy(alpha = 0.9f),
-                                            fontSize = 15.sp,
-                                        )
-                                        if (state.showCustomLkmBadge) {
-                                            Spacer(Modifier.width(8.dp))
-                                            StatusTag(
-                                                label = stringResource(R.string.home_lkm_custom),
-                                                contentColor = Color.White,
-                                                backgroundColor = Color.White.copy(alpha = 0.22f),
-                                            )
-                                        }
-                                    }
                                 }
                             }
                         }
+                        BasicComponent(
+                            summary = stringResource(
+                                R.string.home_working_version,
+                                "${state.ksuVersion}-${state.kernelUAPIVersion}"
+                            ),
+                            endActions = {
+                                if (workingMode != null) {
+                                    StatusTag(
+                                        label = workingMode,
+                                        contentColor = colorScheme.onPrimaryContainer,
+                                        backgroundColor = colorScheme.primaryContainer,
+                                    )
+                                }
+                            },
+                        )
                     }
                 }
             }

@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,6 +63,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -221,13 +221,8 @@ private fun TopBar(
     )
 }
 
-// 首页状态卡背景图原图尺寸（res/drawable-nodpi/home_status_bg.jpg）：宽度铺满，高度按图片比例
-private const val HomeStatusCardAspect = 1080f / 621f
-
-private val HomeStatusShadow = Shadow(
-    color = Color.Black.copy(alpha = 0.45f),
-    blurRadius = 10f,
-)
+// 状态卡顶部那条背景图的高度。图片只在标题带里，不再铺满整张卡。
+private val StatusArtHeight = 96.dp
 
 @Composable
 private fun StatusCard(
@@ -291,98 +286,119 @@ private fun StatusCard(
         } else null
 
         Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(HomeStatusCardAspect),
+            modifier = Modifier.fillMaxWidth(),
             color = containerColor,
-            contentColor = Color.White,
+            contentColor = MaterialTheme.colorScheme.onSurface,
             shape = MaterialTheme.shapes.large,
             // 越狱模式下也能点：HomeScreen 会先弹「已解锁 BL？」的确认，确认后才进安装页。
             onClick = { actions.onInstallClick() }
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                Image(
-                    painter = painterResource(R.drawable.home_status_bg),
-                    contentDescription = null,
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Crop,
-                )
+            Column(modifier = Modifier.fillMaxWidth()) {
+                // 顶部一条背景图，和「祝你稳定」那行组成原版的标题带。
                 Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                                Brush.verticalGradient(
-                                    0.0f to Color.Black.copy(alpha = 0.34f),
-                                    0.42f to Color.Black.copy(alpha = 0.12f),
-                                    1.0f to Color.Black.copy(alpha = 0.55f),
+                        .fillMaxWidth()
+                        .height(StatusArtHeight)
+                        .padding(horizontal = 20.dp),
+                    contentAlignment = Alignment.CenterStart,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Image(
+                            painter = painterResource(R.drawable.home_status_bg),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Crop,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(
+                                    Brush.verticalGradient(
+                                        0.0f to Color.Black.copy(alpha = 0.34f),
+                                        0.42f to Color.Black.copy(alpha = 0.12f),
+                                        1.0f to Color.Black.copy(alpha = 0.55f),
+                                    )
                                 )
                         )
-                )
-                ListItem(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 4.dp),
-                leadingContent = {
-                    Icon(statusIcon, contentDescription = statusTitle)
-                },
-                trailingContent = statusTrailing,
-                overlineContent = null,
-                supportingContent = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = statusSummary,
-                            modifier = Modifier.weight(1f, fill = false),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                        if (state.showCustomLkmBadge) {
-                            Spacer(Modifier.width(8.dp))
-                            StatusTag(
-                                label = stringResource(R.string.home_lkm_custom),
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                                backgroundColor = MaterialTheme.colorScheme.tertiaryContainer,
-                            )
-                        }
                     }
-                },
-                verticalAlignment = Alignment.CenterVertically,
-                colors = ListItemDefaults.colors(
-                    containerColor = Color.Transparent,
-                    contentColor = Color.White,
-                    leadingContentColor = Color.White,
-                    trailingContentColor = Color.White,
-                    supportingContentColor = Color.White.copy(alpha = 0.85f)
-                ),
-                elevation = ListItemDefaults.elevation(),
-                content = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            imageVector = statusIcon,
+                            contentDescription = statusTitle,
+                            tint = Color.White,
+                        )
+                        Spacer(Modifier.width(12.dp))
                         Text(
                             text = statusTitle,
-                            style = MaterialTheme.typography.titleMediumEmphasized.copy(
-                                shadow = HomeStatusShadow
-                            )
+                            color = Color.White,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        if (ksuActive && state.isSafeMode) {
-                            Spacer(Modifier.width(8.dp))
-                            StatusTag(
-                                label = stringResource(id = R.string.safe_mode),
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                backgroundColor = MaterialTheme.colorScheme.errorContainer
-                            )
-                        }
-                        if (ksuActive && state.isLateLoadMode) {
-                            Spacer(Modifier.width(8.dp))
-                            StatusTag(
-                                label = stringResource(id = R.string.jailbreak_mode),
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                backgroundColor = MaterialTheme.colorScheme.errorContainer
-                            )
-                        }
                     }
-                },
+                }
+                ListItem(
+                    leadingContent = null,
+                    trailingContent = statusTrailing,
+                    overlineContent = null,
+                    supportingContent = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = statusSummary,
+                                modifier = Modifier.weight(1f, fill = false),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            if (state.showCustomLkmBadge) {
+                                Spacer(Modifier.width(8.dp))
+                                StatusTag(
+                                    label = stringResource(R.string.home_lkm_custom),
+                                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    backgroundColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                )
+                            }
+                        }
+                    },
+                    verticalAlignment = Alignment.CenterVertically,
+                    colors = ListItemDefaults.colors(
+                        containerColor = Color.Transparent,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        trailingContentColor = MaterialTheme.colorScheme.primary,
+                        supportingContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    ),
+                    content = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = if (ksuActive) {
+                                    stringResource(
+                                        R.string.home_working_version,
+                                        "${state.ksuVersion}-${state.kernelUAPIVersion}"
+                                    )
+                                } else {
+                                    statusSummary
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                            )
+                            if (ksuActive && state.isSafeMode) {
+                                Spacer(Modifier.width(8.dp))
+                                StatusTag(
+                                    label = stringResource(id = R.string.safe_mode),
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    backgroundColor = MaterialTheme.colorScheme.errorContainer
+                                )
+                            }
+                            if (ksuActive && state.isLateLoadMode) {
+                                Spacer(Modifier.width(8.dp))
+                                StatusTag(
+                                    label = stringResource(id = R.string.jailbreak_mode),
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    backgroundColor = MaterialTheme.colorScheme.errorContainer
+                                )
+                            }
+                        }
+                    },
                 )
             }
         }
-    }
+}
 }
 
 @Composable
