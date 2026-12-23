@@ -86,7 +86,7 @@ cmd_upload() {
 py_fetch() {
   # $1 = asset name (exact) or "__ALL__", $2 = dest dir
   python3 - "$1" "$2" "$TAG" "$REPO" "$TOKEN" <<'PY'
-import json, os, sys, urllib.request
+import json, os, sys, time, urllib.request
 
 target, dest, tag, repo, token = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4], sys.argv[5]
 hdr = {"Authorization": "token " + token, "Accept": "application/vnd.github+json"}
@@ -95,7 +95,15 @@ def api(url, accept=None):
     h = dict(hdr)
     if accept:
         h["Accept"] = accept
-    return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=120)
+    last = None
+    for _ in range(4):
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=300)
+        except Exception as e:
+            last = e
+            sys.stderr.write("rel-artifact: retry %s (%s)\n" % (url, e))
+            time.sleep(3)
+    raise last
 
 rel = json.load(api("https://api.github.com/repos/%s/releases/tags/%s" % (repo, tag)))
 assets = rel.get("assets", [])
