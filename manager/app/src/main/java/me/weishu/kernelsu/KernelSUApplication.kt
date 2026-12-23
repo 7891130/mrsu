@@ -51,8 +51,15 @@ class KernelSUApplication : Application(), ViewModelStoreOwner {
             setEnableOnBackInvokedCallback(applicationInfo, enable)
         }
 
-        val superUserViewModel = ViewModelProvider(this)[SuperUserViewModel::class.java]
-        superUserViewModel.loadAppList()
+        // Loading the whole installed-app list used to run synchronously in Application.onCreate,
+        // which delayed the first Activity frame on every cold start. Defer it to an IO worker;
+        // SuperUserScreen/ViewModel already re-entry-guards and observes the result.
+        Thread {
+            runCatching {
+                val superUserViewModel = ViewModelProvider(this)[SuperUserViewModel::class.java]
+                superUserViewModel.loadAppList()
+            }
+        }.start()
 
         val webroot = File(dataDir, "webroot")
         if (!webroot.exists()) {

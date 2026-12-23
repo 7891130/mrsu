@@ -102,14 +102,6 @@ internal fun KpmPagerMaterial(
                 bottom = 16.dp + bottomInnerPadding + 56.dp + 16.dp,
             ),
         ) {
-            item("store") {
-                Text(
-                    text = stringResource(R.string.kpm_store_hint, "/data/adb/kpm"),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
             uiState.unavailableReason?.let { reason ->
                 item("unavailable") {
                     TonalCard(containerColor = MaterialTheme.colorScheme.errorContainer) {
@@ -160,17 +152,6 @@ internal fun KpmPagerMaterial(
                             )
                             Text(text = uiState.resultText, style = MaterialTheme.typography.bodySmall)
                         }
-                    }
-                }
-            }
-
-            item("runtime") {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = actions.onLoadRuntime) {
-                        Text(stringResource(R.string.kpm_standalone_load))
-                    }
-                    TextButton(onClick = actions.onDoctor) {
-                        Text(stringResource(R.string.kpm_doctor))
                     }
                 }
             }

@@ -3,13 +3,54 @@ package me.weishu.kernelsu.ui.theme
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowInsetsControllerCompat
+import me.weishu.kernelsu.ui.LocalUiMode
+import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.webui.MonetColorsProvider
+
+/** Wrap assistant UI that renders inside the Miuix shell with MD3 colors. */
+@Composable
+fun AiAssistantMaterialTheme(
+    uiMode: UiMode = LocalUiMode.current,
+    content: @Composable () -> Unit,
+) {
+    when (uiMode) {
+        UiMode.Material -> content()
+        UiMode.Miuix -> MaterialExpressivePalette(content)
+    }
+}
+
+/**
+ * Material 3 Expressive colours for pages that stay MD3 inside the Miuix shell
+ * (the theme store and source management). Same pipeline as
+ * [MaterialKernelSUTheme] so light/dark, AMOLED, key colour and monet follow the
+ * manager's appearance settings, without touching the window bars the outer
+ * shell already owns.
+ */
+@Composable
+fun MaterialExpressivePalette(
+    content: @Composable () -> Unit,
+) {
+    // Inherit the shell's color scheme instead of rebuilding one. The outer
+    // MaterialKernelSUTheme already applies dynamic color, key color, AMOLED,
+    // appearance overlays AND the translucent "wallpaper" treatment; generating a
+    // fresh opaque scheme here used to make the theme store a flat grey slab that
+    // ignored both the user's palette and the custom background image.
+    MaterialExpressiveTheme(
+        colorScheme = MaterialTheme.colorScheme,
+        motionScheme = MotionScheme.expressive(),
+        shapes = Shapes,
+        typography = Typography,
+        content = content,
+    )
+}
 
 @Composable
 fun MaterialKernelSUTheme(
@@ -41,7 +82,7 @@ fun MaterialKernelSUTheme(
     }
 
     val animatedColorScheme = colorScheme.animateAsState()
-    val finalColorScheme = if (backgroundDim == null) {
+    val backgroundAwareScheme = if (backgroundDim == null) {
         animatedColorScheme
     } else {
         // A custom background image is active: turn every page/container color into a
@@ -50,11 +91,9 @@ fun MaterialKernelSUTheme(
         // once by AppBackground.
         val cardAlpha = (cardDim ?: backgroundDim).coerceIn(0f, 0.95f)
         val cardVeil = Color.Black.copy(alpha = cardAlpha)
-        // Dark layers need light text to stay readable.
         val pageOn = if (backgroundDim >= 0.45f) Color.White else animatedColorScheme.onBackground
         val cardOn = if (cardAlpha >= 0.45f) Color.White else animatedColorScheme.onSurface
         animatedColorScheme.copy(
-            // AppBackground paints the page veil once; page containers stay transparent.
             background = Color.Transparent,
             onBackground = pageOn,
             surface = cardVeil,
@@ -67,13 +106,19 @@ fun MaterialKernelSUTheme(
             surfaceContainerHighest = cardVeil,
         )
     }
+    // SukiSU Nova appearance layer: explicit color tokens override the generated palette.
+    val overlayTokens = appSettings.appearance?.colorsFor(darkTheme)
+    val finalColorScheme = remember(backgroundAwareScheme, overlayTokens) {
+        backgroundAwareScheme.withAppearance(overlayTokens)
+    }
 
     MaterialExpressiveTheme(
         colorScheme = finalColorScheme,
         motionScheme = MotionScheme.expressive(),
+        shapes = Shapes,
         typography = Typography,
         content = {
-            MonetColorsProvider.UpdateCss(colorScheme)
+            MonetColorsProvider.UpdateCss(finalColorScheme)
             content()
         }
     )

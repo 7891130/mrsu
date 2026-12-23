@@ -8,6 +8,9 @@ import android.system.Os
  */
 
 data class KernelVersion(val major: Int, val patchLevel: Int, val subLevel: Int) {
+    /** SukiSU Nova home card: kernel tree older than 3.4 is unsupported. */
+    fun isSupported(): Boolean =
+        !(major < 0 || patchLevel < 0) && (major > 3 || (major == 3 && patchLevel >= 4))
     override fun toString(): String {
         return "$major.$patchLevel.$subLevel"
     }

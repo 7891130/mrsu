@@ -27,9 +27,9 @@ import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.LocalMainPagerState
 import me.weishu.kernelsu.ui.component.FloatingBottomBar
 import me.weishu.kernelsu.ui.component.FloatingBottomBarItem
+import me.weishu.kernelsu.ui.component.LocalAppBackgroundInfo
 import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBar
 import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBarBlur
-import me.weishu.kernelsu.ui.util.BlurredBar
 import top.yukonga.miuix.kmp.basic.Badge
 import top.yukonga.miuix.kmp.basic.BadgedBox
 import top.yukonga.miuix.kmp.basic.Icon
@@ -62,10 +62,14 @@ fun BottomBarMiuix(
         )
     }
     if (!enableFloatingBottomBar) {
-        BlurredBar(blurBackdrop) {
+        // Standard bar: frosted blur over the wallpaper. The floating / liquid-glass branch
+        // below is intentionally left untouched.
+        val hasWallpaper = LocalAppBackgroundInfo.current != null
+        val baseColor = MiuixTheme.colorScheme.surface
+        FrostedBarBackground(baseColor = baseColor) {
             NavigationBar(
                 modifier = modifier,
-                color = if (blurBackdrop != null) Color.Transparent else MiuixTheme.colorScheme.surface,
+                color = if (hasWallpaper) Color.Transparent else baseColor,
                 content = {
                     items.forEachIndexed { index, item ->
                         NavigationBarItem(
@@ -136,6 +140,7 @@ fun BottomBarMiuix(
 enum class BottomBarDestination(
     @get:StringRes val label: Int,
     val icon: ImageVector,
+    val key: String = "",
 ) {
     Home(R.string.home, Icons.Rounded.Cottage),
     SuperUser(R.string.superuser, Icons.Rounded.Security),

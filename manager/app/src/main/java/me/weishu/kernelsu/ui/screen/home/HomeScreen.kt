@@ -1,19 +1,34 @@
 package me.weishu.kernelsu.ui.screen.home
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import android.content.Intent
 import android.widget.Toast
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -23,19 +38,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.magica.MagicaService
+import me.weishu.kernelsu.ui.LocalMainPagerState
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
-import me.weishu.kernelsu.ui.component.dialog.BootloaderWarningDialog
-import me.weishu.kernelsu.ui.component.dialog.rememberBootloaderWarningContent
+import me.weishu.kernelsu.ui.component.bottombar.BottomBarDestination
 import me.weishu.kernelsu.ui.component.dialog.rememberConfirmDialog
 import me.weishu.kernelsu.ui.component.dialog.rememberLoadingDialog
-import me.weishu.kernelsu.ui.component.rebootlistpopup.rememberRebootAction
+import me.weishu.kernelsu.ui.util.CustomTextKey
+import me.weishu.kernelsu.ui.util.customText
 import me.weishu.kernelsu.ui.navigation3.Navigator
 import me.weishu.kernelsu.ui.navigation3.Route
-import me.weishu.kernelsu.ui.util.lastShownAnnouncementId
-import me.weishu.kernelsu.ui.util.markAnnouncementShown
+import me.weishu.kernelsu.ui.util.rootAvailable
 import me.weishu.kernelsu.ui.viewmodel.HomeViewModel
 import kotlin.time.Duration.Companion.milliseconds
+import androidx.core.net.toUri
 
 @Composable
 fun HomePager(
@@ -48,67 +64,90 @@ fun HomePager(
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     val loadingDialog = rememberLoadingDialog()
-    val announcementDialog = rememberConfirmDialog(onConfirm = {})
-    val announcement = uiState.announcement
-    // 新公告首次出现时自动弹一次，同一条公告只提示一次
-    LaunchedEffect(announcement?.id) {
-        val current = announcement ?: return@LaunchedEffect
-        if (!current.isValid || current.id == lastShownAnnouncementId(context)) return@LaunchedEffect
-        markAnnouncementShown(current.id, context)
-        announcementDialog.showConfirm(
-            title = current.displayTitle.ifBlank { "公告" },
-            content = current.content.takeIf { it.isNotBlank() },
-            markdown = false,
-            confirm = "知道了",
-        )
-    }
     val scope = rememberCoroutineScope()
-    val restartAction = rememberRebootAction()
     val latestIsCurrentPage by rememberUpdatedState(isCurrentPage)
-    val initialResumeHandled = rememberSaveable { mutableStateOf(false) }
 
-    var hasActivated by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(isCurrentPage) {
-        if (isCurrentPage && !hasActivated) {
-            hasActivated = true
-            viewModel.refresh()
-        }
-    }
-
-    var showBootloaderWarning by rememberSaveable { mutableStateOf(false) }
-    val bootloaderWarning = rememberBootloaderWarningContent(
-        message = stringResource(R.string.bootloader_warning_message),
-        confirm = stringResource(R.string.bootloader_warning_confirm),
-    )
-    BootloaderWarningDialog(
-        show = showBootloaderWarning,
-        content = bootloaderWarning,
-        onConfirm = {
-            showBootloaderWarning = false
-            navigator.push(Route.Install)
-        },
-        onDismiss = { showBootloaderWarning = false },
-    )
-
-    LifecycleResumeEffect(Unit) {
-        if (initialResumeHandled.value && latestIsCurrentPage) {
-            viewModel.refresh()
-        }
-        initialResumeHandled.value = true
+    // The ViewModel starts the first probe; only later foreground resumes need another one.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onResume(latestIsCurrentPage)
         onPauseOrDispose { }
     }
 
-    val actions = HomeActions(
-        onInstallClick = {
-            if (uiState.isLateLoadMode) {
-                // 越狱模式跑在已锁 BL 的设备上，进安装页之前先确认一次；
-                // 真正的刷写确认在安装页里「直接安装」时再来一次。
-                showBootloaderWarning = true
-            } else {
-                navigator.push(Route.Install)
+    // Switching back to this tab must still refresh counts changed elsewhere; the ViewModel
+    // already probed once on creation, so skip the selection that coincides with it.
+    val skipInitialSelection = remember { mutableStateOf(isCurrentPage) }
+    LaunchedEffect(isCurrentPage) {
+        if (!isCurrentPage) return@LaunchedEffect
+        if (skipInitialSelection.value) skipInitialSelection.value = false else viewModel.refresh()
+    }
+
+    val resources = LocalResources.current
+
+    LaunchedEffect(uiState.error, isCurrentPage) {
+        if (isCurrentPage && uiState.content != null && uiState.error != null) {
+            Toast.makeText(
+                context,
+                "${resources.getString(R.string.operation_failed)}: ${uiState.error}",
+                Toast.LENGTH_LONG,
+            ).show()
+        }
+    }
+
+    val state = uiState.content
+    if (state == null) {
+        HomeLoadingContent(uiState, bottomInnerPadding, viewModel::refresh)
+        return
+    }
+
+    var pendingCiInstall by rememberSaveable { mutableStateOf(false) }
+    val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            if (pendingCiInstall) viewModel.installCiUpdate() else viewModel.installReleaseUpdate()
+        }
+    }
+    val startUpdate: (Boolean) -> Unit = { isCi ->
+        scope.launch {
+            val hasRoot = withContext(Dispatchers.IO) { rootAvailable() }
+            val installsBlocked = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+                !context.packageManager.canRequestPackageInstalls()
+            when {
+                !hasRoot && installsBlocked -> {
+                    Toast.makeText(context, R.string.ci_update_install_permission, Toast.LENGTH_LONG).show()
+                    context.startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        "package:${context.packageName}".toUri()))
+                }
+                Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+                    ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED -> {
+                    pendingCiInstall = isCi
+                    storagePermission.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                }
+                else -> if (isCi) viewModel.installCiUpdate() else viewModel.installReleaseUpdate()
             }
-        },
+        }
+    }
+
+    val mainPagerState = LocalMainPagerState.current
+    val themeStoreTitle = customText(CustomTextKey.PAGE_THEME_STORE)
+    val themeStoreConfirmContent = stringResource(R.string.theme_store_open_confirm)
+    val themeStoreConfirmDialog = rememberConfirmDialog(
+        onConfirm = { navigator.push(Route.ThemeStore()) }
+    )
+    val actions = HomeActions(
+        onInstallClick = { navigator.push(Route.Install) },
+        onSuperuserClick = { mainPagerState.animateToPage(BottomBarDestination.SuperUser.ordinal) },
+        onModuleClick = { mainPagerState.animateToPage(BottomBarDestination.Module.ordinal) },
         onOpenUrl = uriHandler::openUri,
+        onCiUpdateClick = { startUpdate(true) },
+        onReleaseUpdateClick = { startUpdate(false) },
+        onOpenVersionSpoof = { navigator.push(Route.VersionSpoof) },
+        onOpenAi = { navigator.push(Route.AiAssistant) },
+        onOpenAbout = { navigator.push(Route.About) },
+        onOpenThemeStore = {
+            themeStoreConfirmDialog.showConfirm(
+                title = themeStoreTitle,
+                content = themeStoreConfirmContent,
+            )
+        },
         onJailbreakClick = {
             loadingDialog.showLoading()
             context.startService(Intent(context, MagicaService::class.java))
@@ -122,20 +161,55 @@ fun HomePager(
                 }
             }
         },
-        onRestartClick = { restartAction("") },
     )
 
     when (LocalUiMode.current) {
         UiMode.Miuix -> HomePagerMiuix(
-            state = uiState,
+            state = state,
             actions = actions,
             bottomInnerPadding = bottomInnerPadding,
         )
 
         UiMode.Material -> HomePagerMaterial(
-            state = uiState,
+            state = state,
             actions = actions,
             bottomInnerPadding = bottomInnerPadding,
         )
+    }
+}
+
+@Composable
+private fun HomeLoadingContent(
+    state: HomeLoadState,
+    bottomInnerPadding: Dp,
+    onRetry: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(bottom = bottomInnerPadding).padding(24.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        when (LocalUiMode.current) {
+            UiMode.Material -> if (state.isRefreshing) {
+                androidx.compose.material3.LoadingIndicator()
+            } else {
+                androidx.compose.material3.Text(stringResource(R.string.operation_failed))
+                state.error?.let { androidx.compose.material3.Text(it) }
+                androidx.compose.material3.TextButton(onClick = onRetry) {
+                    androidx.compose.material3.Text(stringResource(R.string.network_retry))
+                }
+            }
+
+            UiMode.Miuix -> if (state.isRefreshing) {
+                top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator()
+            } else {
+                top.yukonga.miuix.kmp.basic.Text(stringResource(R.string.operation_failed))
+                state.error?.let { top.yukonga.miuix.kmp.basic.Text(it) }
+                top.yukonga.miuix.kmp.basic.TextButton(
+                    text = stringResource(R.string.network_retry),
+                    onClick = onRetry,
+                )
+            }
+        }
     }
 }

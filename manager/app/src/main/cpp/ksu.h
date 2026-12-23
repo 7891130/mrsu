@@ -63,4 +63,24 @@ inline std::pair<int, int> legacy_get_info() {
     return {version, flags};
 }
 
+// SukiSU kernel exposes the hook type and the full version string through two extra ioctls.
+// The shipped MRSU uapi copy predates them, so declare the ABI here until the uapi is refreshed.
+#ifndef KSU_IOCTL_GET_FULL_VERSION
+#define KSU_IOCTL_GET_FULL_VERSION _IOC(_IOC_READ, 'K', 100, 0)
+#endif
+#ifndef KSU_IOCTL_HOOK_TYPE
+#define KSU_IOCTL_HOOK_TYPE _IOC(_IOC_READ, 'K', 101, 0)
+#endif
+
+struct ksu_get_full_version_cmd {
+    char version_full[255];
+};
+
+struct ksu_hook_type_cmd {
+    char hook_type[32];
+};
+
+bool get_full_version(char *buff);
+bool get_hook_type(char *buff);
+
 #endif //KERNELSU_KSU_H

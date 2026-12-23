@@ -1,6 +1,7 @@
 package me.weishu.kernelsu.ui.theme
 
 import android.app.Activity
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -46,9 +47,11 @@ fun MiuixKernelSUTheme(
 
     val resolvedKeyColor: Color? = when {
         appSettings.keyColor != 0 -> Color(appSettings.keyColor)
-        appSettings.colorMode.isMonet ->
+        appSettings.colorMode.isMonet && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
             if (darkTheme) dynamicDarkColorScheme(context).primary
             else dynamicLightColorScheme(context).primary
+
+        appSettings.colorMode.isMonet -> FallbackSeedColor
 
         else -> null
     }
@@ -79,11 +82,18 @@ fun MiuixKernelSUTheme(
                 }
             }
             MonetColorsProvider.UpdateCss()
+            // SukiSU Nova: explicit color tokens override the generated palette. Always hand a
+            // fresh Colors instance to the nested theme — MiuixTheme remembers its Colors, so a
+            // snapshot here would freeze the palette until restart after a mode/key change.
+            val overlayTokens = appSettings.appearance?.colorsFor(darkTheme)
             if (backgroundDim == null) {
-                CompositionLocalProvider(
-                    LocalContentColor provides MiuixTheme.colorScheme.onBackground,
-                ) {
-                    content()
+                val overlaidColors = MiuixTheme.colorScheme.copy().withAppearance(overlayTokens)
+                MiuixTheme(overlaidColors) {
+                    CompositionLocalProvider(
+                        LocalContentColor provides overlaidColors.onBackground,
+                    ) {
+                        content()
+                    }
                 }
             } else {
                 // A custom background image is active: let the page surface become a partly
@@ -118,7 +128,7 @@ fun MiuixKernelSUTheme(
                     onSurfaceContainerHighest = cardOn,
                 )
                 MiuixTheme(
-                    colors = translucentScheme,
+                    colors = translucentScheme.withAppearance(overlayTokens),
                     textStyles = MiuixTheme.textStyles,
                 ) {
                     CompositionLocalProvider(

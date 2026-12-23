@@ -178,6 +178,19 @@ fun SettingPagerMiuix(
                             },
                             onClick = actions.onOpenTheme
                         )
+                        ArrowPreference(
+                            title = stringResource(id = R.string.theme_store_title),
+                            summary = stringResource(id = R.string.theme_store_summary),
+                            startAction = {
+                                Icon(
+                                    Icons.Rounded.Extension,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = stringResource(id = R.string.theme_store_title),
+                                    tint = colorScheme.onBackground
+                                )
+                            },
+                            onClick = actions.onOpenThemeStore
+                        )
                     }
 
                     KsuIsValid {

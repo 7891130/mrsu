@@ -24,6 +24,29 @@ Java_me_weishu_kernelsu_Natives_getVersion(JNIEnv *env, jobject) {
 }
 
 extern "C"
+JNIEXPORT jstring JNICALL
+Java_me_weishu_kernelsu_Natives_getHookType(JNIEnv *env, jobject) {
+    char hook_type[32] = {};
+    if (get_hook_type(hook_type)) {
+        return env->NewStringUTF(hook_type);
+    }
+    // Return an empty string instead of nullptr: Kotlin declares a non-null String,
+    // and a null here would be turned into `null` by runCatching and hide the whole
+    // "钩子类型" row in the home info card.
+    return env->NewStringUTF("");
+}
+
+extern "C"
+JNIEXPORT jstring JNICALL
+Java_me_weishu_kernelsu_Natives_getFullVersion(JNIEnv *env, jobject) {
+    char version[255] = {};
+    if (get_full_version(version)) {
+        return env->NewStringUTF(version);
+    }
+    return env->NewStringUTF("");
+}
+
+extern "C"
 JNIEXPORT jint JNICALL
 Java_me_weishu_kernelsu_Natives_getKernelUAPIVersion(JNIEnv *env, jobject) {
     return get_kernel_uapi_version();

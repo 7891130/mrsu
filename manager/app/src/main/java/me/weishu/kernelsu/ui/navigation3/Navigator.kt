@@ -31,6 +31,9 @@ class Navigator(
         }
     }
 
+    /** SukiSU Nova compatibility alias used by the theme store screens. */
+    fun navigateTo(key: NavKey) = push(key)
+
     /**
      * Replace the top key, or push if the stack is empty.
      */

@@ -15,7 +15,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -92,15 +91,6 @@ internal fun KpmPagerMiuix(
                 bottom = bottomInnerPadding + 88.dp,
             ),
         ) {
-            item("store") {
-                Text(
-                    text = stringResource(R.string.kpm_store_hint, "/data/adb/kpm"),
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
-                    fontSize = 12.sp,
-                    color = colorScheme.onSurfaceContainerVariant,
-                )
-            }
-
             uiState.unavailableReason?.let { reason ->
                 item("unavailable") {
                     Card(
@@ -163,22 +153,6 @@ internal fun KpmPagerMiuix(
                             )
                         }
                     }
-                }
-            }
-
-            item("runtime") {
-                Row(
-                    modifier = Modifier.padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    MiuixTextButton(
-                        text = stringResource(R.string.kpm_standalone_load),
-                        onClick = actions.onLoadRuntime,
-                    )
-                    MiuixTextButton(
-                        text = stringResource(R.string.kpm_doctor),
-                        onClick = actions.onDoctor,
-                    )
                 }
             }
         }

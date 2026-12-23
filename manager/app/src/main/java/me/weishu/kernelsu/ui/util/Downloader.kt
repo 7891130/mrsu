@@ -103,7 +103,7 @@ private fun parseVersionManifest(body: String): LatestVersionInfo? {
     val json = runCatching { org.json.JSONObject(body) }.getOrNull() ?: return null
 
     // 自有清单格式
-    val ownVersionCode = json.optInt("versionCode", 0)
+    val ownVersionCode = json.optLong("versionCode", 0L)
     if (ownVersionCode > 0) {
         return LatestVersionInfo(
             versionCode = ownVersionCode,
@@ -121,7 +121,7 @@ private fun parseVersionManifest(body: String): LatestVersionInfo? {
 
         val regex = Regex("v?(.+?)_(\\d+)-")
         val matchResult = regex.find(name) ?: continue
-        val versionCode = matchResult.groupValues[2].toIntOrNull() ?: continue
+        val versionCode = matchResult.groupValues[2].toLongOrNull() ?: continue
         return LatestVersionInfo(
             versionCode = versionCode,
             downloadUrl = asset.optString("browser_download_url"),

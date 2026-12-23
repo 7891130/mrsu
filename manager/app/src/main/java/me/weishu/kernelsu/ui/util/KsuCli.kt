@@ -43,7 +43,7 @@ import java.util.zip.ZipFile
  */
 private const val TAG = "KsuCli"
 
-private fun getKsuDaemonPath(): String {
+fun getKsuDaemonPath(): String {
     return ksuApp.applicationInfo.nativeLibraryDir + File.separator + "libksud.so"
 }
 
@@ -189,7 +189,7 @@ private suspend fun readFeatureValue(args: String): Long? = withContext(Dispatch
 // ---- KPM (KernelPatch modules) -------------------------------------------
 
 /** Single-quote an argument for the root shell. */
-private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
 /** Loaded modules: "name<TAB>version<TAB>args" per line, empty when none. */
 fun kpmList(): String {
@@ -256,12 +256,6 @@ fun insmodReport(path: String): String = runKsud("insmod ${shellQuote(path)}")
 fun kpmCtl0Report(name: String, args: String): String =
     if (args.isEmpty()) runKsud("kpm ctl0 ${shellQuote(name)}")
     else runKsud("kpm ctl0 ${shellQuote(name)} ${shellQuote(args)}")
-
-/** Load the ksud-bundled standalone runtime (kpm.ko) and return the report. */
-fun kpmInsmodRuntimeReport(): String = runKsud("kpm insmod")
-
-/** Collect the runtime's triage output (`ksud kpm doctor`). */
-fun kpmDoctorReport(): String = runKsud("kpm doctor")
 
 fun install() {
     val start = SystemClock.elapsedRealtime()
@@ -396,6 +390,10 @@ private fun moduleNeedsReboot(zip: File): Boolean {
 fun runModuleAction(
     moduleId: String, onStdout: (String) -> Unit, onStderr: (String) -> Unit
 ): Boolean {
+    if (!MODULE_ID_REGEX.matches(moduleId)) {
+        Log.e(TAG, "runModuleAction: rejecting invalid module id: $moduleId")
+        return false
+    }
     val stdoutCallback: CallbackList<String?> = object : CallbackList<String?>() {
         override fun onAddElement(s: String?) {
             onStdout(s ?: "")
@@ -409,7 +407,7 @@ fun runModuleAction(
     }
 
     val result = withNewRootShell(true) {
-        newJob().add("${getKsuDaemonPath()} module action $moduleId")
+        newJob().add("${getKsuDaemonPath()} module action ${shellQuote(moduleId)}")
             .to(stdoutCallback, stderrCallback).exec()
     }
 
@@ -446,8 +444,7 @@ fun runOneshotScript(
 
 /** Removes a script's extraction directory, including files the script created as root. */
 fun removeAsRoot(path: String): Boolean {
-    val escaped = "'" + path.replace("'", "'\\''") + "'"
-    return ShellUtils.fastCmdResult(getRootShell(), "rm -rf $escaped")
+    return ShellUtils.fastCmdResult(getRootShell(), "rm -rf ${shellQuote(path)}")
 }
 
 fun restoreBoot(
@@ -833,7 +830,7 @@ fun isSepolicyValid(rules: String?): Boolean {
     }
     val shell = getRootShell()
     val result =
-        shell.newJob().add("${getKsuDaemonPath()} sepolicy check '$rules'").to(ArrayList(), null)
+        shell.newJob().add("${getKsuDaemonPath()} sepolicy check ${shellQuote(rules)}").to(ArrayList(), null)
             .exec()
     return result.isSuccess
 }
@@ -841,7 +838,7 @@ fun isSepolicyValid(rules: String?): Boolean {
 fun getSepolicy(pkg: String): String {
     val shell = getRootShell()
     val result =
-        shell.newJob().add("${getKsuDaemonPath()} profile get-sepolicy $pkg").to(ArrayList(), null)
+        shell.newJob().add("${getKsuDaemonPath()} profile get-sepolicy ${shellQuote(pkg)}").to(ArrayList(), null)
             .exec()
     Log.i(TAG, "code: ${result.code}, out: ${result.out}, err: ${result.err}")
     return result.out.joinToString("\n")
@@ -849,7 +846,7 @@ fun getSepolicy(pkg: String): String {
 
 fun setSepolicy(pkg: String, rules: String): Boolean {
     val shell = getRootShell()
-    val result = shell.newJob().add("${getKsuDaemonPath()} profile set-sepolicy $pkg '$rules'")
+    val result = shell.newJob().add("${getKsuDaemonPath()} profile set-sepolicy ${shellQuote(pkg)} ${shellQuote(rules)}")
         .to(ArrayList(), null).exec()
     Log.i(TAG, "set sepolicy result: ${result.code}")
     return result.isSuccess
@@ -863,21 +860,20 @@ fun listAppProfileTemplates(): List<String> {
 
 fun getAppProfileTemplate(id: String): String {
     val shell = getRootShell()
-    return shell.newJob().add("${getKsuDaemonPath()} profile get-template '${id}'")
+    return shell.newJob().add("${getKsuDaemonPath()} profile get-template ${shellQuote(id)}")
         .to(ArrayList(), null).exec().out.joinToString("\n")
 }
 
 fun setAppProfileTemplate(id: String, template: String): Boolean {
     val shell = getRootShell()
-    val escapedTemplate = template.replace("'", "'\\''")
-    val cmd = """${getKsuDaemonPath()} profile set-template "$id" '$escapedTemplate'"""
+    val cmd = """${getKsuDaemonPath()} profile set-template ${shellQuote(id)} ${shellQuote(template)}"""
     return shell.newJob().add(cmd)
         .to(ArrayList(), null).exec().isSuccess
 }
 
 fun deleteAppProfileTemplate(id: String): Boolean {
     val shell = getRootShell()
-    return shell.newJob().add("${getKsuDaemonPath()} profile delete-template '${id}'")
+    return shell.newJob().add("${getKsuDaemonPath()} profile delete-template ${shellQuote(id)}")
         .to(ArrayList(), null).exec().isSuccess
 }
 
@@ -902,3 +898,39 @@ fun restartApp(packageName: String, userId: Int? = null) {
     forceStopApp(packageName, userId)
     launchApp(packageName, userId)
 }
+
+
+// ===== SukiSU Nova home-screen info helpers =====
+fun getSuSFSStatus(): String {
+    val shell = getRootShell()
+    return ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} susfs status").trim()
+}
+
+fun getSuSFSVersion(): String {
+    val shell = getRootShell()
+    return ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} susfs version").trim()
+}
+
+data class ZygiskImplementationInfo(
+    val state: String = "none",
+    val id: String = "",
+    val name: String = "",
+    val version: String = "",
+    val providers: List<String> = emptyList(),
+)
+
+fun getZygiskImplementationInfo(): ZygiskImplementationInfo = runCatching {
+    val shell = getRootShell()
+    val out = ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} zygisk info").trim()
+    val json = org.json.JSONObject(out)
+    val arr = json.optJSONArray("providers")
+    val providers = if (arr == null) emptyList<String>() else
+        (0 until arr.length()).map { arr.optString(it) }
+    ZygiskImplementationInfo(
+        state = json.optString("state", "none"),
+        id = json.optString("id", ""),
+        name = json.optString("name", ""),
+        version = json.optString("version", ""),
+        providers = providers,
+    )
+}.getOrDefault(ZygiskImplementationInfo())

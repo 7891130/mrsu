@@ -3,7 +3,18 @@ package me.weishu.kernelsu.ui.screen.home
 import androidx.compose.runtime.Immutable
 import me.weishu.kernelsu.KernelVersion
 import me.weishu.kernelsu.ui.util.Announcement
+import me.weishu.kernelsu.ui.util.HomeCardSticker
+import me.weishu.kernelsu.ui.util.HomeCardImageStyle
+import me.weishu.kernelsu.ui.util.HomeLayout
+import me.weishu.kernelsu.ui.util.HomeStatusAlignment
 import me.weishu.kernelsu.ui.util.module.LatestVersionInfo
+
+@Immutable
+data class HomeLoadState(
+    val content: HomeUiState? = null,
+    val isRefreshing: Boolean = true,
+    val error: String? = null,
+)
 
 @Immutable
 data class HomeUiState(
@@ -23,10 +34,42 @@ data class HomeUiState(
     val isLateLoadMode: Boolean,
     val checkUpdateEnabled: Boolean,
     val latestVersionInfo: LatestVersionInfo,
-    /** 后台公告：为空表示当前无公告或拉取失败。 */
-    val announcement: Announcement? = null,
     val currentManagerVersionCode: Long,
     val systemInfo: SystemInfo,
+    // 服务器公告（/mrsu/announcement.json）。取不到时为 null，首页就不显示那张卡。
+    val announcement: Announcement? = null,
+    val checkCiUpdateEnabled: Boolean = false,
+    val ciLatestVersionInfo: LatestVersionInfo = LatestVersionInfo(),
+    val ciUpdateBusy: Boolean = false,
+    val showFullStatus: Boolean = true,
+    val hideHomeWarnings: Boolean = false,
+    // Root without a SukiSU kernel: pages are browsable but kernel features are unavailable.
+    val isPreviewMode: Boolean = false,
+    val hideVersionMismatchWarning: Boolean = false,
+    // Whether the kernel supports the version-spoof extension. When false the
+    // home warning card is meaningless (the user cannot spoof to resolve the mismatch).
+    val isVersionSpoofSupported: Boolean = true,
+    // Whether the user has actually set a spoofed version value. The home warning is only
+    // meaningful when this is true; without a spoof the version mismatch simply means an
+    // update is needed, not that the spoof is broken.
+    val isVersionSpoofed: Boolean = false,
+    // Null until loaded through the root shell; kpmCount stays null when KPM is unavailable.
+    val superuserCount: Int? = null,
+    val moduleCount: Int? = null,
+    val kpmCount: Int? = null,
+    val showAiHomeCard: Boolean = false,
+    val customHomeTitle: String = "",
+    val homeCardImagePath: String = "",
+    val hideHomeCardStatusText: Boolean = false,
+    val hideHomeCardDecoration: Boolean = false,
+    val homeCardStickers: List<HomeCardSticker> = emptyList(),
+    val homeLayout: HomeLayout = HomeLayout.CLASSIC,
+    val homeStatusAlignment: HomeStatusAlignment = HomeStatusAlignment.START,
+    val homeStatusScale: Float = 1f,
+    val homePillScale: Float = 1f,
+    val homeStatusWidthFraction: Float = 1f,
+    val homeCardImageStyle: HomeCardImageStyle = HomeCardImageStyle.BANNER,
+    val showHomeCardImageWithoutBackground: Boolean = false,
 ) {
     val isSELinuxPermissive: Boolean
         get() = systemInfo.selinuxStatus == "Permissive"
@@ -34,14 +77,18 @@ data class HomeUiState(
     val showGkiWarning: Boolean
         get() = ksuVersion != null && lkmMode == false
 
-    // MRSU: 关闭「内嵌 LKM 有可用更新」提示。
-    // 上游判据 ksuVersion == currentManagerVersionCode 依赖「管理器版本号 == 内核 LKM 版本号」这一前提，
-    // 定制版管理器走 33xxx/35xxx 发布号、内核 LKM 走上游 30000+git 编号，两套体系永不相等，
-    // 结果是即使用定制 ko 直装成功（内核已绑 com.mingri.ru、root 工作正常）该提示也会长期常亮，属于误报。
-    // 定制版没有「按版本号判断 LKM 是否更新」的真实语义（内嵌 ko 与已刷内核同源），
-    // 真需要重刷内核的情形由 requiresNewKernel 对应的 require_kernel_version 卡片承载，
-    // 安装页入口本身也始终可通过点击状态卡进入（onInstallClick），因此这里恒为 false。
-    // 若后续引入内核侧独立的 LKM 版本标识，可在此处接入真实比较。
+    /**
+     * Upstream detects a newer bundled LKM by comparing the kernel's KSU version
+     * (ksuVersion) against the manager APK's versionCode -- upstream derives its
+     * versionCode from the KSU version scheme, so both live in the same numbering space.
+     *
+     * MRSU uses its own monotonically increasing versionCode (see gradle.properties,
+     * e.g. 33072), which is NOT comparable to the kernel KSU version. That makes the
+     * comparison permanently true, so the "bundled LKM update available" notice never
+     * disappears -- even right after installing an update. Disable this false-positive
+     * notice; genuine kernel/manager mismatches are already covered by requiresNewKernel
+     * / requiresNewManager above.
+     */
     val showLkmUpdate: Boolean
         get() = false
 
@@ -49,13 +96,33 @@ data class HomeUiState(
     val canInstallKernelUpdate: Boolean
         get() = lkmMode == true && !isLateLoadMode
 
-    // 越狱模式下内核端落后（uapi 比管理器低）：不能靠刷写更新，只能重启后重新越狱，
-    // 那时 ksud 才会把管理器内置的新版 kernelsu.ko 载入内核。
-    val kernelUpdateNeedsRejailbreak: Boolean
-        get() = isLateLoadMode && requiresNewKernel
-
     val showCustomLkmBadge: Boolean
         get() = lkmMode == true && !isLkmBundled
+
+    /**
+     * Working-mode tag on the home status card.
+     *
+     * LKM is a 5.10+ concept; a pre-5.10 kernel always runs the built-in
+     * driver, so show "Built-in" there instead of leaving the tag blank.
+     * On 5.10+ keep the original mapping: true = LKM, false = Built-in,
+     * unknown (null) = no tag. With no active kernel (no root) there is
+     * no mode to show either.
+     */
+    val workingModeLabel: String
+        get() = when {
+            ksuVersion == null -> ""
+            !kernelVersion.isGKI() -> "Built-in"
+            lkmMode == true -> "LKM"
+            lkmMode == false -> "Built-in"
+            else -> ""
+        }
+
+    val isVersionMismatch: Boolean
+        get() = isManager && (kernelUAPIVersion != managerUAPIVersion || ksuVersion?.toUInt()?.toLong() != currentManagerVersionCode)
+
+    val showVersionMismatchWarning: Boolean
+        get() = isVersionMismatch && isVersionSpoofSupported && isVersionSpoofed &&
+            !hideVersionMismatchWarning
 
     val showRootWarning: Boolean
         get() = ksuVersion != null && !isRootAvailable
@@ -75,6 +142,12 @@ data class HomeActions(
     val onInstallClick: () -> Unit,
     val onOpenUrl: (String) -> Unit,
     val onJailbreakClick: () -> Unit = {},
-    /** 越狱模式下内核端落后时，唯一的补救手段是重启后重新越狱。 */
-    val onRestartClick: () -> Unit = {},
+    val onSuperuserClick: () -> Unit = {},
+    val onModuleClick: () -> Unit = {},
+    val onCiUpdateClick: () -> Unit = {},
+    val onReleaseUpdateClick: () -> Unit = {},
+    val onOpenVersionSpoof: () -> Unit = {},
+    val onOpenAi: () -> Unit = {},
+    val onOpenThemeStore: () -> Unit = {},
+    val onOpenAbout: () -> Unit = {},
 )

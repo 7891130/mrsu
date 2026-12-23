@@ -9,6 +9,7 @@ data class FlashUiState(
     val showRebootAction: Boolean,
     val flashingStatus: FlashingStatus,
     @param:StringRes val rebootLabelRes: Int,
+    val actionInProgress: Boolean = false,
 )
 
 @Immutable
@@ -16,4 +17,5 @@ data class FlashScreenActions(
     val onBack: () -> Unit,
     val onSaveLog: () -> Unit,
     val onReboot: () -> Unit,
+    val onClose: () -> Unit = {},
 )

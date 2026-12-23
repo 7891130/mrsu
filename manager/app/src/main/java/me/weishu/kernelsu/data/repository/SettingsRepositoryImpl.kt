@@ -7,18 +7,34 @@ import android.util.Log
 import androidx.core.content.edit
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.encodeToString
 import com.topjohnwu.superuser.ShellUtils
 import me.weishu.kernelsu.Natives
 import me.weishu.kernelsu.ksuApp
 import me.weishu.kernelsu.magica.BootCompletedReceiver
 import me.weishu.kernelsu.ui.UiMode
 import me.weishu.kernelsu.ui.screen.modulerepo.RepoSort
-import me.weishu.kernelsu.ui.util.BUILTIN_BACKGROUND_PATH
 import me.weishu.kernelsu.ui.util.execKsud
 import me.weishu.kernelsu.ui.util.getFeaturePersistValue
 import me.weishu.kernelsu.ui.util.getFeatureValue
 import me.weishu.kernelsu.ui.util.getFeatureStatus
 import java.security.SecureRandom
+
+
+// SukiSU Nova home appearance preference keys
+internal const val KEY_CUSTOM_HOME_TITLE = "custom_home_title"
+internal const val KEY_HIDE_HOME_CARD_DECORATION = "hide_home_card_decoration"
+internal const val KEY_HIDE_HOME_CARD_STATUS_TEXT = "hide_home_card_status_text"
+internal const val KEY_HOME_CARD_STICKERS = "home_card_stickers"
+internal const val KEY_HOME_CARD_IMAGE_PATH = "home_card_image_path"
+internal const val KEY_HOME_CARD_IMAGE_STYLE = "home_card_image_style"
+internal const val KEY_HOME_LAYOUT = "home_layout"
+internal const val KEY_HOME_STATUS_ALIGNMENT = "home_status_alignment"
+internal const val KEY_HOME_STATUS_SCALE = "home_status_scale"
+internal const val KEY_HOME_PILL_SCALE = "home_pill_scale"
+internal const val KEY_HOME_STATUS_WIDTH_FRACTION = "home_status_width_fraction"
+internal const val KEY_SHOW_HOME_CARD_IMAGE_WITHOUT_BACKGROUND = "show_home_card_image_without_background"
 
 private const val SETTINGS_PREFS = "settings"
 private const val KEY_USE_SOFT_REBOOT = "soft_reboot"
@@ -71,10 +87,261 @@ class SettingsRepositoryImpl : SettingsRepository {
         get() = prefs.getString("color_spec", ColorSpec.SpecVersion.SPEC_2025.name) ?: ColorSpec.SpecVersion.SPEC_2025.name
         set(value) = prefs.edit { putString("color_spec", value) }
 
+    override var customAppearanceJson: String
+        get() = prefs.getString("custom_appearance_json", "") ?: ""
+        set(value) = prefs.edit { putString("custom_appearance_json", value) }
+
+    // ---- remaining upstream VM fields ----
+    override var activeBackgroundFile: String
+        get() = prefs.getString("active_background_file", "") ?: ""
+        set(value) = prefs.edit { putString("active_background_file", value) }
+    override var hasActiveBackground: Boolean
+        get() = prefs.getBoolean("has_active_background", false)
+        set(value) = prefs.edit { putBoolean("has_active_background", value) }
+    override var derivesKeyColorFromBackground: Boolean
+        get() = prefs.getBoolean("derives_key_color_from_background", false)
+        set(value) = prefs.edit { putBoolean("derives_key_color_from_background", value) }
+    override var builtinZygisk: Boolean
+        get() = prefs.getBoolean("builtin_zygisk", false)
+        set(value) = prefs.edit { putBoolean("builtin_zygisk", value) }
+    override var moduleSortManual: Boolean
+        get() = prefs.getBoolean("module_sort_manual", false)
+        set(value) = prefs.edit { putBoolean("module_sort_manual", value) }
+    override var moduleSortMetamoduleFirst: Boolean
+        get() = prefs.getBoolean("module_sort_metamodule_first", false)
+        set(value) = prefs.edit { putBoolean("module_sort_metamodule_first", value) }
+    override var moduleSortNameOrder: String
+        get() = prefs.getString("module_sort_name_order", "") ?: ""
+        set(value) = prefs.edit { putString("module_sort_name_order", value) }
+    override var moduleSortWebUiFirst: Boolean
+        get() = prefs.getBoolean("module_sort_webui_first", false)
+        set(value) = prefs.edit { putBoolean("module_sort_webui_first", value) }
+    override var moduleSortZygiskFirst: Boolean
+        get() = prefs.getBoolean("module_sort_zygisk_first", false)
+        set(value) = prefs.edit { putBoolean("module_sort_zygisk_first", value) }
+    override var appearanceSectionExpanded: Boolean
+        get() = prefs.getBoolean("appearance_section_expanded", true)
+        set(value) = prefs.edit { putBoolean("appearance_section_expanded", value) }
+    override var backgroundAppearanceExpanded: Boolean
+        get() = prefs.getBoolean("background_appearance_expanded", false)
+        set(value) = prefs.edit { putBoolean("background_appearance_expanded", value) }
+    override var backgroundSectionExpanded: Boolean
+        get() = prefs.getBoolean("background_section_expanded", false)
+        set(value) = prefs.edit { putBoolean("background_section_expanded", value) }
+    override var bottomBarSectionExpanded: Boolean
+        get() = prefs.getBoolean("bottom_bar_section_expanded", false)
+        set(value) = prefs.edit { putBoolean("bottom_bar_section_expanded", value) }
+    override var colorsSectionExpanded: Boolean
+        get() = prefs.getBoolean("colors_section_expanded", true)
+        set(value) = prefs.edit { putBoolean("colors_section_expanded", value) }
+    override var detailsSectionExpanded: Boolean
+        get() = prefs.getBoolean("details_section_expanded", false)
+        set(value) = prefs.edit { putBoolean("details_section_expanded", value) }
+    override var homeCardSectionExpanded: Boolean
+        get() = prefs.getBoolean("home_card_section_expanded", false)
+        set(value) = prefs.edit { putBoolean("home_card_section_expanded", value) }
+    override var interactionSectionExpanded: Boolean
+        get() = prefs.getBoolean("interaction_section_expanded", false)
+        set(value) = prefs.edit { putBoolean("interaction_section_expanded", value) }
+    override var themePackageSectionExpanded: Boolean
+        get() = prefs.getBoolean("theme_package_section_expanded", false)
+        set(value) = prefs.edit { putBoolean("theme_package_section_expanded", value) }
+    override fun getAvcSpoofStatus(): String = ""
+    override fun isAvcSpoofEnabled(): Boolean = false
+    override fun setAvcSpoofEnabled(enabled: Boolean): Boolean = false
+    override fun getMountHideStatus(): String = ""
+    override fun isMountHideEnabled(): Boolean = false
+    override fun setMountHideEnabled(enabled: Boolean): Int = 0
+
+    // ---- SukiSU Nova remaining appearance fields ----
+    override var showAiHomeCard: Boolean
+        get() = prefs.getBoolean("show_ai_home_card", false)
+        set(value) = prefs.edit { putBoolean("show_ai_home_card", value) }
+    override var customHomeTitle: String
+        get() = prefs.getString("custom_home_title", "") ?: ""
+        set(value) = prefs.edit { putString("custom_home_title", value) }
+    override var checkCiUpdate: Boolean
+        get() = prefs.getBoolean("check_ci_update", false)
+        set(value) = prefs.edit { putBoolean("check_ci_update", value) }
+    override var autoDeleteUpdateApk: Boolean
+        get() = prefs.getBoolean("auto_delete_update_apk", false)
+        set(value) = prefs.edit { putBoolean("auto_delete_update_apk", value) }
+    override var autoDeleteModuleZip: Boolean
+        get() = prefs.getBoolean("auto_delete_module_zip", false)
+        set(value) = prefs.edit { putBoolean("auto_delete_module_zip", value) }
+    override var extractColorFromBackground: Boolean
+        get() = prefs.getBoolean("extract_color_from_background", false)
+        set(value) = prefs.edit { putBoolean("extract_color_from_background", value) }
+    override var hideHomeWarnings: Boolean
+        get() = prefs.getBoolean("hide_home_warnings", false)
+        set(value) = prefs.edit { putBoolean("hide_home_warnings", value) }
+    override var showFullStatus: Boolean
+        get() = prefs.getBoolean("show_full_status", true)
+        set(value) = prefs.edit { putBoolean("show_full_status", value) }
+    override var appIconId: String
+        get() = prefs.getString("app_icon_id", "") ?: ""
+        set(value) = prefs.edit { putString("app_icon_id", value) }
+    override var appLanguage: String
+        get() = prefs.getString("app_language", "") ?: ""
+        set(value) = prefs.edit { putString("app_language", value) }
+    override var appIconDynamicColor: Boolean
+        get() = prefs.getBoolean("app_icon_dynamic_color", false)
+        set(value) = prefs.edit { putBoolean("app_icon_dynamic_color", value) }
+    override var customTexts: Map<String, String>
+        get() {
+            val raw = prefs.getString("custom_texts", null) ?: return emptyMap()
+            return runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+        }
+        set(value) = prefs.edit { putString("custom_texts", Json.encodeToString(value)) }
+
+    // ---- SukiSU Nova theme store config ----
+    override var themeStoreBaseUrl: String
+        get() = prefs.getString("theme_store_base_url", "") ?: ""
+        set(value) = prefs.edit { putString("theme_store_base_url", value) }
+
+    override var themeStoreToken: String
+        get() = prefs.getString("theme_store_token", "") ?: ""
+        set(value) = prefs.edit { putString("theme_store_token", value) }
+
+    override var themeStoreAuthorId: String
+        get() = prefs.getString("theme_store_author_id", "") ?: ""
+        set(value) = prefs.edit { putString("theme_store_author_id", value) }
+
+    override var themeStoreAuthorName: String
+        get() = prefs.getString("theme_store_author_name", "") ?: ""
+        set(value) = prefs.edit { putString("theme_store_author_name", value) }
+
+    override var themeStoreAdminUrl: String
+        get() = prefs.getString("theme_store_admin_url", "") ?: ""
+        set(value) = prefs.edit { putString("theme_store_admin_url", value) }
+
+    override var themeStoreExtraSources: List<me.weishu.kernelsu.data.model.ThemeStoreSourceConfig>
+        get() {
+            val raw = prefs.getString("theme_store_extra_sources", null) ?: return emptyList()
+            return runCatching {
+                Json.decodeFromString<List<me.weishu.kernelsu.data.model.ThemeStoreSourceConfig>>(raw)
+            }.getOrDefault(emptyList())
+        }
+        set(value) = prefs.edit {
+            putString("theme_store_extra_sources", Json.encodeToString(value))
+        }
+
+    override var themeStoreUploadSource: String
+        get() = prefs.getString("theme_store_upload_source", "") ?: ""
+        set(value) = prefs.edit { putString("theme_store_upload_source", value) }
+
+    override var themeStoreGridLayout: Boolean
+        get() = prefs.getBoolean("theme_store_grid_layout", true)
+        set(value) = prefs.edit { putBoolean("theme_store_grid_layout", value) }
+
+    // ---- SukiSU Nova theme package fields ----
+    override var customBackgroundUri: String
+        get() = prefs.getString("custom_bg_uri", "") ?: ""
+        set(value) = prefs.edit { putString("custom_bg_uri", value) }
+
+    override var customBackgroundUpdatedAt: Long
+        get() = prefs.getLong("custom_bg_updated_at", 0L)
+        set(value) = prefs.edit { putLong("custom_bg_updated_at", value) }
+
+    override var useSystemWallpaper: Boolean
+        get() = prefs.getBoolean("use_system_wallpaper", false)
+        set(value) = prefs.edit { putBoolean("use_system_wallpaper", value) }
+
+    override var cardBackgroundAlphaPercent: Int
+        get() = prefs.getInt("card_bg_alpha_percent", 70)
+        set(value) = prefs.edit { putInt("card_bg_alpha_percent", value) }
+
+    override var customBackgroundBlurPercent: Int
+        get() = prefs.getInt("custom_bg_blur_percent", 0)
+        set(value) = prefs.edit { putInt("custom_bg_blur_percent", value.coerceIn(0, 100)) }
+
+    override var customBackgroundScrimPercent: Int
+        get() = prefs.getInt("custom_bg_scrim_percent", 30)
+        set(value) = prefs.edit { putInt("custom_bg_scrim_percent", value.coerceIn(0, 100)) }
+
+    override var hideHomeCardStatusText: Boolean
+        get() = prefs.getBoolean("hide_home_card_status_text", false)
+        set(value) = prefs.edit { putBoolean("hide_home_card_status_text", value) }
+
+    override var hideHomeCardDecoration: Boolean
+        get() = prefs.getBoolean("hide_home_card_decoration", false)
+        set(value) = prefs.edit { putBoolean("hide_home_card_decoration", value) }
+
+    override var homeCardImagePath: String
+        get() = prefs.getString("home_card_image_path", "") ?: ""
+        set(value) = prefs.edit { putString("home_card_image_path", value) }
+
+    override var homeStatusAlignment: String
+        get() = prefs.getString("home_status_alignment", "start") ?: "start"
+        set(value) = prefs.edit { putString("home_status_alignment", value) }
+
+    override var homeStatusScale: Float
+        get() = prefs.getFloat("home_status_scale", 1f)
+        set(value) = prefs.edit { putFloat("home_status_scale", value) }
+
+    override var homePillScale: Float
+        get() = prefs.getFloat("home_pill_scale", 1f)
+        set(value) = prefs.edit { putFloat("home_pill_scale", value) }
+
+    override var homeStatusWidthFraction: Float
+        get() = prefs.getFloat("home_status_width_fraction", 1f)
+        set(value) = prefs.edit { putFloat("home_status_width_fraction", value) }
+
+    override var homeCardImageStyle: String
+        get() = prefs.getString("home_card_image_style", "default") ?: "default"
+        set(value) = prefs.edit { putString("home_card_image_style", value) }
+
+    override var showHomeCardImageWithoutBackground: Boolean
+        get() = prefs.getBoolean("show_home_card_image_without_background", false)
+        set(value) = prefs.edit { putBoolean("show_home_card_image_without_background", value) }
+
+    override var bottomBarIcons: Map<String, String>
+        get() {
+            val raw = prefs.getString("bottom_bar_icons", null) ?: return emptyMap()
+            return runCatching { Json.decodeFromString<Map<String, String>>(raw) }
+                .getOrDefault(emptyMap()).filterValues { it.isNotBlank() }
+        }
+        set(value) = prefs.edit {
+            putString("bottom_bar_icons", Json.encodeToString(value.filterValues { it.isNotBlank() }))
+        }
+
+    override var adaptiveThemeJson: String
+        get() = prefs.getString("adaptive_theme_json", "") ?: ""
+        set(value) = prefs.edit { putString("adaptive_theme_json", value) }
+
+    override var adaptiveAppliedMode: Int
+        get() = prefs.getInt("adaptive_applied_mode", -1)
+        set(value) = prefs.edit { putInt("adaptive_applied_mode", value) }
+
+    override var adaptiveDraftJson: String
+        get() = prefs.getString("adaptive_draft_json", "") ?: ""
+        set(value) = prefs.edit { putString("adaptive_draft_json", value) }
+
+    override var enableProgressiveBlur: Boolean
+        get() = prefs.getBoolean("enable_progressive_blur", false)
+        set(value) = prefs.edit { putBoolean("enable_progressive_blur", value) }
+
+    override var homeLayout: String
+        get() = prefs.getString("home_layout", "classic") ?: "classic"
+        set(value) = prefs.edit { putString("home_layout", value) }
+
+    override var homeCardStickers: List<me.weishu.kernelsu.ui.util.HomeCardSticker>
+        get() {
+            val raw = prefs.getString("home_card_stickers", null) ?: return emptyList()
+            return runCatching {
+                Json.decodeFromString<List<me.weishu.kernelsu.ui.util.HomeCardSticker>>(raw)
+            }.getOrDefault(emptyList()).take(me.weishu.kernelsu.ui.util.HomeCardSticker.MAX_COUNT)
+        }
+        set(value) = prefs.edit {
+            putString(
+                "home_card_stickers",
+                Json.encodeToString(value.take(me.weishu.kernelsu.ui.util.HomeCardSticker.MAX_COUNT)),
+            )
+        }
+
     override var appBackgroundPath: String
-        // MRSU: a stock wallpaper ships in the APK; it is the value used until the user picks
-        // another picture. An explicit empty string still means "no background at all".
-        get() = prefs.getString("app_background_path", null) ?: BUILTIN_BACKGROUND_PATH
+        // No wallpaper ships by default: fall back to the stock KernelSU solid theme background.
+        get() = prefs.getString("app_background_path", null) ?: ""
         set(value) = prefs.edit { putString("app_background_path", value) }
 
     override var appBackgroundDim: Float

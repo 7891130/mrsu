@@ -101,6 +101,36 @@ uint32_t get_version() {
     return info.version;
 }
 
+// SukiSU kernel: read the full version string and the hook type (Manual / Inline /
+// Tracepoint) through the extra ioctls. The driver may be older and not support them;
+// callers treat a false return as "unknown", never as a crash.
+static bool get_cached_string(bool &cached, char *cache, size_t cache_size,
+                              unsigned long ioctl_code, void *cmd, size_t field_size) {
+    if (!cached) {
+        if (ksuctl(ioctl_code, cmd) == 0) {
+            cached = true;
+        }
+    }
+    if (!cached) return false;
+    snprintf(cache, cache_size, "%s", static_cast<char *>(cmd));
+    (void) field_size;
+    return cache[0] != '\0';
+}
+
+bool get_full_version(char *buff) {
+    static bool cached = false;
+    static struct ksu_get_full_version_cmd cmd = {};
+    return get_cached_string(cached, buff, 255, KSU_IOCTL_GET_FULL_VERSION,
+                             cmd.version_full, sizeof(cmd.version_full));
+}
+
+bool get_hook_type(char *buff) {
+    static bool cached = false;
+    static struct ksu_hook_type_cmd cmd = {};
+    return get_cached_string(cached, buff, 32, KSU_IOCTL_HOOK_TYPE,
+                             cmd.hook_type, sizeof(cmd.hook_type));
+}
+
 bool get_allow_list(struct ksu_new_get_allow_list_cmd *cmd) {
     return ksuctl(KSU_IOCTL_NEW_GET_ALLOW_LIST, cmd) == 0;
 }

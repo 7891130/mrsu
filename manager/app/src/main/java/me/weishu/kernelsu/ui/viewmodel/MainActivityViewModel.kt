@@ -43,6 +43,19 @@ class MainActivityViewModel(
     }
 
     private fun readUiState(): MainActivityUiState {
+        // MRSU: the theme/wallpaper library writes the chosen picture to `custom_bg_uri`,
+        // while the window background layer historically reads `app_background_path`.
+        // Resolve both into a single source so picking a wallpaper actually takes effect.
+        // `custom_bg_uri` holds an absolute file path (ImageStorage.replace), which
+        // hasAppBackground()/loadAppBackgroundBitmap() can render directly.
+        val customBg = settingRepo.customBackgroundUri
+        val customBgValid = customBg.isNotBlank() && java.io.File(customBg).isFile
+        val resolvedBackgroundPath = if (customBgValid) customBg else settingRepo.appBackgroundPath
+        val resolvedDim = if (customBgValid) {
+            (settingRepo.customBackgroundScrimPercent / 100f).coerceIn(0f, 0.95f)
+        } else {
+            settingRepo.appBackgroundDim
+        }
         return MainActivityUiState(
             appSettings = ThemeController.getAppSettings(),
             pageScale = settingRepo.pageScale,
@@ -54,13 +67,15 @@ class MainActivityViewModel(
             pagerInterceptionMode = settingRepo.pagerInterceptionMode,
             moduleDescriptionMaxLines = settingRepo.moduleDescriptionMaxLines,
             uiMode = UiMode.fromValue(settingRepo.uiMode),
-            appBackgroundPath = settingRepo.appBackgroundPath,
-            appBackgroundDim = settingRepo.appBackgroundDim,
+            appBackgroundPath = resolvedBackgroundPath,
+            appBackgroundDim = resolvedDim,
             appCardDim = settingRepo.appCardDim,
         )
     }
 
-    private companion object {
+    companion object {
+        const val SETTINGS_PREFS = "settings"
+        const val KEY_COLOR_PENDING = "key_color_pending"
         val observedKeys = setOf(
             "color_mode",
             "key_color",
@@ -78,6 +93,13 @@ class MainActivityViewModel(
             "app_background_path",
             "app_background_dim",
             "app_card_dim",
+            // SukiSU Nova wallpaper library keys -> must refresh the window layer too
+            "custom_bg_uri",
+            "custom_bg_scrim_percent",
+            "custom_bg_blur_percent",
+            "card_bg_alpha_percent",
+            "use_system_wallpaper",
+            "custom_bg_updated_at",
         )
     }
 }

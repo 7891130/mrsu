@@ -18,12 +18,12 @@ private const val MAX_EDGE = 2048
 private const val JPEG_QUALITY = 92
 
 /**
- * MRSU: the stock wallpaper that ships inside the APK. It is referenced by an "asset://" path
- * instead of being copied into the profile, so it costs no user storage and "remove background"
- * stays available (the asset itself can never be deleted).
+ * MRSU: built-in wallpaper assets are referenced by an "asset://" path instead of being
+ * copied into the profile. No wallpaper ships by default — the app uses the stock KernelSU
+ * solid theme background until the user picks one.
  */
 const val ASSET_BACKGROUND_PREFIX = "asset://"
-const val BUILTIN_BACKGROUND_PATH = ASSET_BACKGROUND_PREFIX + "default_background.jpg"
+const val BUILTIN_BACKGROUND_PATH = ""
 
 /** Where the imported background image is kept inside the app private storage. */
 fun appBackgroundDir(): File {

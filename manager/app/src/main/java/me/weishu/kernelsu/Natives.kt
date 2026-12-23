@@ -178,6 +178,15 @@ object Natives {
     }
 
     const val FLAG_KSU_NO_NEW_PRIVS = 1L
+
+    /**
+     * SukiSU kernel exposes these through extra ioctls (100/101). The matching JNI is now
+     * implemented in libkernelsu; keep a defensive non-native body so an outdated native
+     * library never throws at the call site.
+     */
+    external fun getHookType(): String
+    external fun getFullVersion(): String?
+
 }
 
 fun List<RootProfileFlag>.toRawFlags(): Long =

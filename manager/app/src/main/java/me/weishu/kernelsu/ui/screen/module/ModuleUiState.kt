@@ -7,6 +7,19 @@ import me.weishu.kernelsu.data.model.Module
 import me.weishu.kernelsu.data.model.ModuleUpdateInfo
 import me.weishu.kernelsu.ui.component.SearchStatus
 
+
+/** SukiSU Nova module name sort order (used by the settings view model). */
+enum class ModuleNameSort {
+    DEFAULT,
+    ASCENDING,
+    DESCENDING;
+
+    companion object {
+        fun fromStored(name: String?): ModuleNameSort =
+            entries.firstOrNull { it.name == name } ?: DEFAULT
+    }
+}
+
 sealed interface ModuleConfirmRequest {
     data class Update(
         val module: Module,

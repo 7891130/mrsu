@@ -80,6 +80,30 @@ sealed interface Route : NavKey, Parcelable {
     @Serializable
     data object Install : Route
 
+    // SukiSU Nova theme store routes
+    @Parcelize
+    @Serializable
+    data class ThemeStore(
+        val themeId: String? = null,
+        val sourceBaseUrl: String? = null,
+    ) : Route
+
+    @Parcelize
+    @Serializable
+    data object ThemeStoreAdaptiveUpload : Route
+
+    @Parcelize
+    @Serializable
+    data object ThemeStoreCurrentUpload : Route
+
+    @Parcelize
+    @Serializable
+    data object ThemeStoreSources : Route
+
+    @Parcelize
+    @Serializable
+    data class ThemeAccount(val tab: String? = null) : Route
+
     @Parcelize
     @Serializable
     data class ModuleRepoDetail(@Serializable(with = RepoModuleArgSerializer::class) val module: RepoModuleArg) : Route
@@ -99,4 +123,12 @@ sealed interface Route : NavKey, Parcelable {
     @Parcelize
     @Serializable
     data class ScriptRun(@Serializable(with = ScriptRunArgSerializer::class) val arg: ScriptRunArg) : Route
+    // SukiSU Nova appearance pages
+    @Parcelize @Serializable data object AppearanceOverlay : Route
+    @Parcelize @Serializable data object CustomTexts : Route
+    @Parcelize @Serializable data object AdaptiveThemeBuilder : Route
+    @Parcelize @Serializable data object AppIcon : Route
+    @Parcelize @Serializable data object VersionSpoof : Route
+    @Parcelize @Serializable data object AiAssistant : Route
+
 }

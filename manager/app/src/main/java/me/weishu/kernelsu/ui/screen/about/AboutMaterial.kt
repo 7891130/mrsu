@@ -105,7 +105,7 @@ fun AboutScreenMaterial(
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         ),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
@@ -141,7 +141,7 @@ fun AboutScreenMaterial(
                             .fillMaxWidth()
                             .padding(top = 12.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceContainer
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
                         ),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {

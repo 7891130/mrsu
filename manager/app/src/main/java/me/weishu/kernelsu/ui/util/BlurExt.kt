@@ -4,6 +4,25 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
+import androidx.compose.ui.composed
+
+/** Tint alpha used by upstream bars when no blur is active. */
+const val OpaqueBarTintAlpha = 0.87f
+
+/**
+ * Progressive bar blur. The local build keeps blur disabled (see rememberBlurBackdrop), so this
+ * returns a no-op modifier — bars stay opaque instead of disappearing over a custom wallpaper.
+ */
+@Suppress("ModifierFactoryExtensionFunction", "UNUSED_PARAMETER")
+@Composable
+fun rememberProgressiveBarBlurModifier(
+    backdrop: Any?,
+    gradient: Any?,
+    tint: androidx.compose.ui.graphics.Color,
+    tintAlpha: Float,
+    blurRadius: Float = 25f,
+    shape: androidx.compose.ui.graphics.Shape = androidx.compose.ui.graphics.RectangleShape,
+): androidx.compose.ui.Modifier = androidx.compose.ui.Modifier
 
 /**
  * 顶栏/底栏模糊已移除。
@@ -24,6 +43,7 @@ fun rememberBlurBackdrop(enableBlur: Boolean): LayerBackdrop? = null
 fun BlurredBar(
     backdrop: LayerBackdrop?,
     blurActive: Boolean = true,
+    scrollBehavior: Any? = null,
     content: @Composable () -> Unit,
 ) {
     Box(modifier = Modifier) {

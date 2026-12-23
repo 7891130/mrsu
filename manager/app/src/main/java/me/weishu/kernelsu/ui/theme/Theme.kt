@@ -4,13 +4,18 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.Color
 import top.yukonga.miuix.kmp.theme.Colors
+import top.yukonga.miuix.kmp.basic.CardColors
+import top.yukonga.miuix.kmp.basic.CardDefaults
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import me.weishu.kernelsu.data.repository.SettingsRepository
 import me.weishu.kernelsu.data.repository.SettingsRepositoryImpl
 import me.weishu.kernelsu.ui.LocalUiMode
 import me.weishu.kernelsu.ui.UiMode
+import me.weishu.kernelsu.ui.util.AppearanceOverlayStore
+import me.weishu.kernelsu.ui.util.ResolvedAppearance
 
 enum class ColorMode(val value: Int) {
     SYSTEM(0),
@@ -50,6 +55,8 @@ data class AppSettings(
     val keyColor: Int,
     val paletteStyle: PaletteStyle,
     val colorSpec: ColorSpec.SpecVersion,
+    /** Static user/theme overrides applied on top of the generated palette (SukiSU Nova appearance layer). */
+    val appearance: ResolvedAppearance? = null,
 )
 
 val PaletteStyle.supportsSpec2025: Boolean
@@ -97,7 +104,13 @@ object ThemeController {
             ColorSpec.SpecVersion.SPEC_2025
         }
 
-        return AppSettings(colorMode, keyColor, paletteStyle, colorSpec)
+        return AppSettings(
+            colorMode = colorMode,
+            keyColor = keyColor,
+            paletteStyle = paletteStyle,
+            colorSpec = colorSpec,
+            appearance = AppearanceOverlayStore.load(repo),
+        )
     }
 }
 
@@ -139,6 +152,11 @@ fun isInDarkTheme(): Boolean {
 
 val LocalColorMode = staticCompositionLocalOf { 0 }
 
+val LocalAppSettings = staticCompositionLocalOf<AppSettings?> { null }
+
+/** Progressive (edge gradient) blur behind the top and bottom bars. */
+val LocalEnableProgressiveBlur = staticCompositionLocalOf { false }
+
 /**
  * The color scheme the pages are using while a custom wallpaper is active, or null when the
  * default opaque theme is in charge.
@@ -159,3 +177,34 @@ val LocalEnableFloatingBottomBarBlur = staticCompositionLocalOf { false }
 val LocalEnableNavigationBadge = staticCompositionLocalOf { true }
 
 val LocalModuleDescriptionMaxLines = staticCompositionLocalOf { 4 }
+
+val LocalBackgroundImagePath = staticCompositionLocalOf { "" }
+
+val LocalCardBackgroundAlpha = staticCompositionLocalOf { 0.7f }
+
+@Composable
+fun backgroundAwareCardColors(
+    color: Color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.surfaceContainer,
+    contentColor: Color = top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme.onSurfaceContainer,
+    backgroundAlpha: Float = LocalCardBackgroundAlpha.current,
+): CardColors {
+    val adjusted = if (LocalBackgroundImagePath.current.isNotEmpty()) {
+        color.copy(alpha = backgroundAlpha)
+    } else {
+        color
+    }
+    return CardDefaults.defaultColors(color = adjusted, contentColor = contentColor)
+}
+
+@Composable
+fun backgroundAwareColor(
+    color: Color,
+    backgroundAlpha: Float = LocalCardBackgroundAlpha.current,
+): Color {
+    return if (LocalBackgroundImagePath.current.isNotEmpty()) {
+        color.copy(alpha = backgroundAlpha)
+    } else {
+        color
+    }
+}
+

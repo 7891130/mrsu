@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
@@ -49,6 +50,7 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
@@ -58,12 +60,13 @@ import kotlinx.coroutines.flow.onEach
 import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.miuix.effect.BgEffectBackground
 import me.weishu.kernelsu.ui.component.miuix.effect.ColorBlendToken
+import me.weishu.kernelsu.ui.theme.LocalBackgroundImagePath
 import me.weishu.kernelsu.ui.theme.LocalEnableBlur
+import me.weishu.kernelsu.ui.theme.backgroundAwareCardColors
 import me.weishu.kernelsu.ui.theme.isInDarkTheme
 import me.weishu.kernelsu.ui.util.BlurredBar
 import me.weishu.kernelsu.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -178,8 +181,16 @@ private fun AboutContent(
 
     val isInDark = isInDarkTheme()
     val enableBlur = LocalEnableBlur.current
-    val effectBackground =
-        remember(enableBlur) { isRuntimeShaderSupported() && enableBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM }
+    // With a custom wallpaper the page already has a backdrop. Painting the shader gradient
+    // on top of it produces an opaque light layer that hides the picture and leaves the light
+    // onSurface text unreadable on light wallpapers, so only use it for the stock background.
+    val hasWallpaper = LocalBackgroundImagePath.current.isNotEmpty()
+    val effectBackground = remember(enableBlur, hasWallpaper) {
+        !hasWallpaper && isRuntimeShaderSupported() && enableBlur &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
+    }
+    val cardBlur = enableBlur && !hasWallpaper
+    val logoShadow = Shadow(color = Color.Black.copy(alpha = 0.85f), blurRadius = 12f)
 
     val blendColors = remember(isInDark) {
         if (isInDark) ColorBlendToken.Overlay_Thin_Light
@@ -315,7 +326,7 @@ private fun AboutContent(
                         scaleY = 1 - (projectNameProgress * 0.05f)
                     }
                     .then(
-                        if (enableBlur) {
+                        if (cardBlur) {
                             Modifier.textureBlur(
                                 backdrop = backdrop,
                                 shape = RoundedCornerShape(0.dp),
@@ -330,6 +341,7 @@ private fun AboutContent(
                 color = colorScheme.onBackground,
                 fontWeight = FontWeight.Bold,
                 fontSize = 35.sp,
+                style = TextStyle(shadow = if (hasWallpaper) logoShadow else null),
             )
             Text(
                 modifier = Modifier
@@ -349,6 +361,7 @@ private fun AboutContent(
                 text = state.versionName,
                 fontSize = 14.sp,
                 textAlign = TextAlign.Center,
+                style = TextStyle(shadow = if (hasWallpaper) logoShadow else null),
             )
         }
 
@@ -397,7 +410,7 @@ private fun AboutContent(
                         modifier = Modifier
                             .padding(horizontal = 12.dp)
                             .then(
-                                if (enableBlur) {
+                                if (cardBlur) {
                                     Modifier.textureBlur(
                                         backdrop = backdrop,
                                         shape = RoundedCornerShape(16.dp),
@@ -407,10 +420,7 @@ private fun AboutContent(
                                     )
                                 } else Modifier
                             ),
-                        colors = CardDefaults.defaultColors(
-                            if (enableBlur) Color.Transparent else colorScheme.surfaceContainer,
-                            Color.Transparent,
-                        ),
+                        colors = backgroundAwareCardColors(),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(
@@ -449,7 +459,7 @@ private fun AboutContent(
                             .padding(horizontal = 12.dp)
                             .padding(top = 12.dp)
                             .then(
-                                if (enableBlur) {
+                                if (cardBlur) {
                                     Modifier.textureBlur(
                                         backdrop = backdrop,
                                         shape = RoundedCornerShape(16.dp),
@@ -459,10 +469,7 @@ private fun AboutContent(
                                     )
                                 } else Modifier
                             ),
-                        colors = CardDefaults.defaultColors(
-                            if (enableBlur) Color.Transparent else colorScheme.surfaceContainer,
-                            Color.Transparent,
-                        ),
+                        colors = backgroundAwareCardColors(),
                     ) {
                         Column(modifier = Modifier.padding(16.dp)) {
                             Text(

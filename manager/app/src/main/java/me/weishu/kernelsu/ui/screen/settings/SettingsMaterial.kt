@@ -148,6 +148,18 @@ fun SettingPagerMaterial(
                             }
                         )
                     }
+                    add {
+                        val themeStoreTitle = stringResource(id = R.string.theme_store_title)
+                        SegmentedListItem(
+                            onClick = actions.onOpenThemeStore,
+                            headlineContent = { Text(themeStoreTitle) },
+                            supportingContent = { Text(stringResource(id = R.string.theme_store_summary)) },
+                            leadingContent = { Icon(Icons.Filled.Extension, themeStoreTitle) },
+                            trailingContent = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                            }
+                        )
+                    }
                 }
             )
             val profileTemplate = stringResource(id = R.string.settings_profile_template)

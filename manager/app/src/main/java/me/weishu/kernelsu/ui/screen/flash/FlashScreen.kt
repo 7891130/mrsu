@@ -37,6 +37,7 @@ fun FlashScreen(flashIt: FlashIt, onBackEnabledChange: (Boolean) -> Unit) {
     val logContent = remember { StringBuilder() }
     var showRebootAction by rememberSaveable { mutableStateOf(false) }
     var flashingStatus by rememberSaveable { mutableStateOf(FlashingStatus.FLASHING) }
+    var actionInProgress by rememberSaveable { mutableStateOf(false) }
     val jailbreakMode = Natives.isLateLoadMode
     // 越狱模式下的「直接安装」（不带 boot 镜像，由 ksud 现刷当前分区）是用户要的正路：
     // 进来之前已经在首页和安装页各确认过一次「BL 已解锁」，这里不再第三次弹窗。
@@ -95,17 +96,20 @@ fun FlashScreen(flashIt: FlashIt, onBackEnabledChange: (Boolean) -> Unit) {
         showRebootAction = showRebootAction,
         flashingStatus = flashingStatus,
         rebootLabelRes = if (softReboot) R.string.reboot_soft else R.string.reboot,
+        actionInProgress = actionInProgress,
     )
     val actions = FlashScreenActions(
         onBack = dropUnlessResumed { if (backEnabled) navigator.pop() },
         onSaveLog = saveLog(logContent, scope) { showMessage(it) },
         onReboot = {
+            actionInProgress = true
             scope.launch {
                 withContext(Dispatchers.IO) {
                     reboot(if (softReboot) "soft_reboot" else "")
                 }
             }
         },
+        onClose = dropUnlessResumed { navigator.pop() },
     )
 
     when (LocalUiMode.current) {

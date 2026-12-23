@@ -56,11 +56,11 @@ fun AppBackground(
     val info = bitmap?.let { AppBackgroundInfo(it, veil) }
 
     CompositionLocalProvider(LocalAppBackgroundInfo provides info) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-        ) {
+        // Do NOT paint a black base here. The bitmap is decoded asynchronously, so a black
+        // Box used to be the only thing on screen for the first frames of a cold start
+        // (a pure black "loading" screen). Let the theme's window background show through
+        // until the picture is ready instead.
+        Box(modifier = Modifier.fillMaxSize()) {
             bitmap?.let {
                 Image(
                     bitmap = it,
@@ -85,7 +85,11 @@ fun AppBackground(
 @Composable
 fun rememberAppBackgroundBitmap(path: String): ImageBitmap? {
     if (!hasAppBackground(path)) return null
-    val bitmap by produceState<ImageBitmap?>(initialValue = null, path) {
+    // The theme/wallpaper library rewrites a FIXED file name on every import, so `path` alone
+    // never changes and produceState would keep serving the previous decoded bitmap. Include
+    // the library's update timestamp so an in-place replacement actually reloads the picture.
+    val version = me.weishu.kernelsu.data.repository.SettingsRepositoryImpl().customBackgroundUpdatedAt
+    val bitmap by produceState<ImageBitmap?>(initialValue = null, path, version) {
         value = withContext(Dispatchers.IO) { loadAppBackgroundBitmap(path) }
     }
     return bitmap

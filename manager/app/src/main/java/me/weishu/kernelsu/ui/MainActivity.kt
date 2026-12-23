@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -43,7 +44,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -61,6 +65,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import me.weishu.kernelsu.Natives
+import me.weishu.kernelsu.R
 import me.weishu.kernelsu.ui.component.AppBackground
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -80,6 +85,14 @@ import me.weishu.kernelsu.ui.navigation3.Navigator
 import me.weishu.kernelsu.ui.navigation3.Route
 import me.weishu.kernelsu.ui.navigation3.rememberNavigator
 import me.weishu.kernelsu.ui.screen.about.AboutScreen
+import me.weishu.kernelsu.ui.screen.account.AccountScreen
+import me.weishu.kernelsu.ui.screen.appearanceoverlay.AppearanceOverlayScreen
+import me.weishu.kernelsu.ui.screen.customtext.CustomTextScreen
+import me.weishu.kernelsu.ui.screen.appicon.AppIconScreen
+import me.weishu.kernelsu.ui.screen.colorpalette.AdaptiveThemeBuilderScreen
+import me.weishu.kernelsu.ui.screen.themestore.ThemeStoreScreen
+import me.weishu.kernelsu.ui.screen.themestore.ThemeStoreSourcesScreen
+import me.weishu.kernelsu.ui.theme.MaterialExpressivePalette
 import me.weishu.kernelsu.ui.screen.appprofile.AppProfileScreen
 import me.weishu.kernelsu.ui.screen.colorpalette.BackgroundCropScreen
 import me.weishu.kernelsu.ui.screen.colorpalette.ColorPaletteScreen
@@ -104,6 +117,10 @@ import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBar
 import me.weishu.kernelsu.ui.theme.LocalEnableFloatingBottomBarBlur
 import me.weishu.kernelsu.ui.theme.LocalEnableNavigationBadge
 import me.weishu.kernelsu.ui.theme.LocalModuleDescriptionMaxLines
+import me.weishu.kernelsu.ui.theme.LocalAppSettings
+import me.weishu.kernelsu.ui.theme.LocalEnableProgressiveBlur
+import me.weishu.kernelsu.ui.theme.LocalBackgroundImagePath
+import me.weishu.kernelsu.ui.theme.LocalCardBackgroundAlpha
 import me.weishu.kernelsu.ui.util.getSuperuserCount
 import me.weishu.kernelsu.ui.util.hasAppBackground
 import me.weishu.kernelsu.ui.util.install
@@ -131,7 +148,10 @@ class MainActivity : ComponentActivity() {
     private val intentChannel = Channel<Intent>(capacity = Channel.BUFFERED)
     private var contentReady = false
     private var splashStartedAt = 0L
-    private val splashAnimationDurationMs = 500L
+    // Keep the system splash only long enough to avoid a black frame on cold start.
+    // The old 500 ms floor dominated perceived launch time; the app shell paints in
+    // well under that, so release as soon as the first frame is composed.
+    private val splashAnimationDurationMs = 120L
 
 
     @SuppressLint("UnusedMaterial3ScaffoldPaddingParameter")
@@ -143,8 +163,16 @@ class MainActivity : ComponentActivity() {
             !contentReady || SystemClock.uptimeMillis() - splashStartedAt < splashAnimationDurationMs
         }
 
+        // `install()` opens a root shell for `ksud install`. Running it immediately used to
+        // race HomeViewModel's first getRootShell() during cold start and stall both. Defer
+        // it past the first frame / home probe so the UI paints first; it is idempotent.
         val isManager = Natives.isManager
-        if (isManager && Natives.kernelUAPIVersion == Natives.managerUAPIVersion) install()
+        if (isManager && Natives.kernelUAPIVersion == Natives.managerUAPIVersion) {
+            Thread {
+                runCatching { Thread.sleep(1200L) }
+                runCatching { install() }
+            }.start()
+        }
 
         if (savedInstanceState == null) intent?.let { intentChannel.trySend(it) }
 
@@ -178,12 +206,23 @@ class MainActivity : ComponentActivity() {
             }
 
             val navigator = rememberNavigator(Route.Main)
+            val context = LocalContext.current
+            val uriHandler = LocalUriHandler.current
             val systemDensity = LocalDensity.current
             val density = remember(systemDensity, uiState.pageScale) {
                 Density(systemDensity.density * uiState.pageScale, systemDensity.fontScale)
             }
 
             CompositionLocalProvider(
+                LocalUriHandler provides object : UriHandler {
+                    override fun openUri(uri: String) {
+                        try {
+                            uriHandler.openUri(uri)
+                        } catch (_: IllegalArgumentException) {
+                            Toast.makeText(context, R.string.external_link_open_failed, Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                },
                 LocalNavigator provides navigator,
                 LocalDensity provides density,
                 LocalColorMode provides appSettings.colorMode.value,
@@ -193,6 +232,16 @@ class MainActivity : ComponentActivity() {
                 LocalEnableNavigationBadge provides uiState.enableNavigationBadge,
                 LocalModuleDescriptionMaxLines provides uiState.moduleDescriptionMaxLines,
                 LocalUiMode provides uiMode,
+                LocalAppSettings provides appSettings,
+                LocalEnableProgressiveBlur provides me.weishu.kernelsu.data.repository.SettingsRepositoryImpl().enableProgressiveBlur,
+                // SukiSU Nova appearance: expose the active background + card alpha so
+                // backgroundAwareCardColors()/Color() can keep cards readable over the picture.
+                LocalBackgroundImagePath provides (if (hasBackground) backgroundPath else ""),
+                LocalCardBackgroundAlpha provides (
+                    me.weishu.kernelsu.data.repository.SettingsRepositoryImpl()
+                        .cardBackgroundAlphaPercent
+                        .let { if (it in 0..100) it / 100f else 0.7f }
+                    ),
             ) {
                 KernelSUTheme(
                     appSettings = appSettings,
@@ -264,7 +313,35 @@ class MainActivity : ComponentActivity() {
                             entry<Route.About>(swipeDismiss = swipeDismiss) { pageBackground { AboutScreen() } }
                             entry<Route.Sulog>(swipeDismiss = swipeDismiss) { pageBackground { SulogScreen() } }
                             entry<Route.ColorPalette>(swipeDismiss = swipeDismiss) { pageBackground { ColorPaletteScreen() } }
+                            entry<Route.ThemeStore>(swipeDismiss = swipeDismiss) { key ->
+                                MaterialExpressivePalette {
+                                    ThemeStoreScreen(
+                                        initialThemeId = key.themeId,
+                                        initialSourceBaseUrl = key.sourceBaseUrl,
+                                    )
+                                }
+                            }
+                            entry<Route.ThemeStoreAdaptiveUpload>(swipeDismiss = swipeDismiss) {
+                                MaterialExpressivePalette { ThemeStoreScreen(startAdaptiveUpload = true) }
+                            }
+                            entry<Route.ThemeStoreCurrentUpload>(swipeDismiss = swipeDismiss) {
+                                MaterialExpressivePalette { ThemeStoreScreen(startCurrentUpload = true) }
+                            }
+                            entry<Route.ThemeStoreSources>(swipeDismiss = swipeDismiss) {
+                                MaterialExpressivePalette { ThemeStoreSourcesScreen() }
+                            }
+                            entry<Route.ThemeAccount>(swipeDismiss = swipeDismiss) {
+                                MaterialExpressivePalette { AccountScreen() }
+                            }
                             entry<Route.BackgroundCrop>(swipeDismiss = swipeDismiss) { key -> pageBackground { BackgroundCropScreen(key.uri) } }
+                            entry<Route.AppearanceOverlay>(swipeDismiss = swipeDismiss) {
+                                AppearanceOverlayScreen(onBack = { navigator.pop() })
+                            }
+                            entry<Route.CustomTexts>(swipeDismiss = swipeDismiss) { CustomTextScreen() }
+                            entry<Route.AdaptiveThemeBuilder>(swipeDismiss = swipeDismiss) {
+                                MaterialExpressivePalette { AdaptiveThemeBuilderScreen() }
+                            }
+                            entry<Route.AppIcon>(swipeDismiss = swipeDismiss) { AppIconScreen() }
                             entry<Route.AppProfileTemplate>(swipeDismiss = swipeDismiss) { pageBackground { AppProfileTemplateScreen() } }
                             entry<Route.TemplateEditor>(swipeDismiss = swipeDismiss) { key -> pageBackground { TemplateEditorScreen(key.template, key.readOnly) } }
                             entry<Route.AppProfile>(swipeDismiss = swipeDismiss) { key -> pageBackground { AppProfileScreen(key.uid) } }

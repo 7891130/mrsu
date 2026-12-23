@@ -27,6 +27,7 @@ private const val ANNOUNCEMENT_TAG = "MRSU-Announcement"
 
 private const val PREF_NAME = "mrsu_announcement"
 private const val KEY_LAST_SHOWN_ID = "last_shown_id"
+private const val KEY_HIDDEN_ID = "hidden_id"
 
 data class Announcement(
     val id: Long = 0L,
@@ -91,4 +92,14 @@ fun lastShownAnnouncementId(context: Context = ksuApp): Long =
 fun markAnnouncementShown(id: Long, context: Context = ksuApp) {
     if (id <= 0L) return
     prefs(context).edit().putLong(KEY_LAST_SHOWN_ID, id).apply()
+}
+
+/** 用户在公告弹窗点过「不再显示」的 id；命中后这条公告不再出现在首页。 */
+fun isAnnouncementHidden(id: Long, context: Context = ksuApp): Boolean =
+    id > 0L && prefs(context).getLong(KEY_HIDDEN_ID, 0L) == id
+
+/** 永久隐藏当前这条公告（后台换新 id 后新公告仍会正常显示）。 */
+fun hideAnnouncement(id: Long, context: Context = ksuApp) {
+    if (id <= 0L) return
+    prefs(context).edit().putLong(KEY_HIDDEN_ID, id).apply()
 }

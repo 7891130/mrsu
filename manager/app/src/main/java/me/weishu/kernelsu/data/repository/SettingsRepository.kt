@@ -1,6 +1,46 @@
 package me.weishu.kernelsu.data.repository
 
 interface SettingsRepository {
+    // ---- remaining upstream VM fields (expanded sections + extension placeholders) ----
+    var activeBackgroundFile: String
+    var hasActiveBackground: Boolean
+    var derivesKeyColorFromBackground: Boolean
+    var builtinZygisk: Boolean
+    var moduleSortManual: Boolean
+    var moduleSortMetamoduleFirst: Boolean
+    var moduleSortNameOrder: String
+    var moduleSortWebUiFirst: Boolean
+    var moduleSortZygiskFirst: Boolean
+    var appearanceSectionExpanded: Boolean
+    var backgroundAppearanceExpanded: Boolean
+    var backgroundSectionExpanded: Boolean
+    var bottomBarSectionExpanded: Boolean
+    var colorsSectionExpanded: Boolean
+    var detailsSectionExpanded: Boolean
+    var homeCardSectionExpanded: Boolean
+    var interactionSectionExpanded: Boolean
+    var themePackageSectionExpanded: Boolean
+    fun getAvcSpoofStatus(): String
+    fun isAvcSpoofEnabled(): Boolean
+    fun setAvcSpoofEnabled(enabled: Boolean): Boolean
+    fun getMountHideStatus(): String
+    fun isMountHideEnabled(): Boolean
+    fun setMountHideEnabled(enabled: Boolean): Int
+
+    // ---- SukiSU Nova remaining appearance fields ----
+    var showAiHomeCard: Boolean
+    var customHomeTitle: String
+    var checkCiUpdate: Boolean
+    var autoDeleteUpdateApk: Boolean
+    var autoDeleteModuleZip: Boolean
+    var extractColorFromBackground: Boolean
+    var hideHomeWarnings: Boolean
+    var showFullStatus: Boolean
+    var appIconId: String
+    var appLanguage: String
+    var appIconDynamicColor: Boolean
+    var customTexts: Map<String, String>
+
     var uiMode: String
     var checkUpdate: Boolean
     var checkModuleUpdate: Boolean
@@ -9,6 +49,43 @@ interface SettingsRepository {
     var keyColor: Int
     var colorStyle: String
     var colorSpec: String
+
+    /** Serialized SukiSU Nova appearance overlay (color tokens + image effects). */
+    var customAppearanceJson: String
+
+    // ---- SukiSU Nova theme store config ----
+    var themeStoreBaseUrl: String
+    var themeStoreToken: String
+    var themeStoreAuthorId: String
+    var themeStoreAuthorName: String
+    var themeStoreAdminUrl: String
+    var themeStoreExtraSources: List<me.weishu.kernelsu.data.model.ThemeStoreSourceConfig>
+    var themeStoreUploadSource: String
+    var themeStoreGridLayout: Boolean
+
+    // ---- SukiSU Nova theme package fields (adaptive/background/home appearance) ----
+    var customBackgroundUri: String
+    var customBackgroundUpdatedAt: Long
+    var useSystemWallpaper: Boolean
+    var cardBackgroundAlphaPercent: Int
+    var customBackgroundBlurPercent: Int
+    var customBackgroundScrimPercent: Int
+    var hideHomeCardStatusText: Boolean
+    var hideHomeCardDecoration: Boolean
+    var homeCardImagePath: String
+    var homeStatusAlignment: String
+    var homeStatusScale: Float
+    var homePillScale: Float
+    var homeStatusWidthFraction: Float
+    var homeCardImageStyle: String
+    var showHomeCardImageWithoutBackground: Boolean
+    var bottomBarIcons: Map<String, String>
+    var adaptiveThemeJson: String
+    var adaptiveAppliedMode: Int
+    var adaptiveDraftJson: String
+    var enableProgressiveBlur: Boolean
+    var homeLayout: String
+    var homeCardStickers: List<me.weishu.kernelsu.ui.util.HomeCardSticker>
 
     /** Absolute path of the user-chosen app background image; empty means disabled. */
     var appBackgroundPath: String
