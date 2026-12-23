@@ -18,6 +18,9 @@ jobs:
       contents: write
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
       - name: Download artifacts
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -70,6 +73,8 @@ jobs:
       - name: release
         uses: softprops/action-gh-release@v3
         with:
+          name: MRSU 1.1.4 (33090)
+          body_path: .github/release-notes-v1.1.4.md
           files: |
             manager/*.apk
             lkm/lkm-*_kernelsu.ko
